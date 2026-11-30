@@ -10,11 +10,11 @@ import (
 
 // ACL enforcement for client API keys.
 //
-// An API key may carry three access lists — allowedProviders, allowedCombos,
-// allowedKinds — with the shared semantics (see models.APIKey): nil means
-// everything is allowed, an empty list means nothing is, and a populated list
-// means only its entries. A key with no lists configured (every key created
-// before this feature) is therefore unrestricted, exactly as before.
+// An API key may carry four access lists — allowedProviders, allowedCombos,
+// allowedKinds, allowedModels — with the shared semantics (see models.APIKey):
+// nil means everything is allowed, an empty list means nothing is, and a
+// populated list means only its entries. A key with no lists configured (every
+// key created before this feature) is therefore unrestricted, exactly as before.
 //
 // Enforcement happens here rather than in middleware because only the handler
 // knows what the request actually resolves to: the provider comes from the
@@ -95,12 +95,33 @@ func enforceKindACL(w http.ResponseWriter, r *http.Request, kind string) bool {
 	return false
 }
 
-// enforceModelACL applies the provider and kind rules to a resolved model.
+func enforceModelListACL(w http.ResponseWriter, r *http.Request, candidates ...string) bool {
+	key := middleware.GetAuthenticatedApiKey(r)
+	if key == nil {
+		return false
+	}
+	if !key.IsModelAllowed(candidates...) {
+		name := ""
+		for _, c := range candidates {
+			c = strings.TrimSpace(c)
+			if c != "" {
+				name = c
+				break
+			}
+		}
+		aclDenied(w, "model", name)
+		return true
+	}
+	return false
+}
+
+// enforceModelACL applies the provider, model, and kind rules to a resolved model.
 //
 // A combo is checked against allowedCombos by its alias and against
-// allowedProviders by every provider it can route to — a key restricted to one
-// provider must not reach another one through a combo. A plain model is checked
-// against its single provider. The kind is "llm" for every chat-format endpoint.
+// allowedProviders/allowedModels by every provider/model it can route to — a key
+// restricted to one provider/model must not reach another through a combo. A
+// plain model is checked against its single provider and model. The kind is
+// "llm" for every chat-format endpoint.
 //
 // Returns true when the request was rejected.
 func enforceModelACL(w http.ResponseWriter, r *http.Request, modelInfo *ModelInfo, requested string, kind string) bool {
@@ -112,19 +133,34 @@ func enforceModelACL(w http.ResponseWriter, r *http.Request, modelInfo *ModelInf
 		if enforceComboACL(w, r, requested) {
 			return true
 		}
-		// Every provider the combo may route to must be permitted, otherwise the
-		// restriction would be bypassable by picking a combo that fans out.
+		// Every provider/model the combo may route to must be permitted,
+		// otherwise the restriction would be bypassable by picking a combo.
 		for _, entry := range modelInfo.ComboModels {
 			provider := providerOfComboEntry(entry)
-			if provider == "" {
-				continue
+			if provider != "" && enforceProviderACL(w, r, provider) {
+				return true
 			}
-			if enforceProviderACL(w, r, provider) {
+			modelPart := entry
+			if _, m, ok := strings.Cut(entry, "/"); ok {
+				modelPart = m
+			}
+			canonical := entry
+			if provider != "" && modelPart != "" {
+				canonical = provider + "/" + modelPart
+			}
+			if enforceModelListACL(w, r, canonical, entry, modelPart) {
 				return true
 			}
 		}
 		return false
 	}
 
-	return enforceProviderACL(w, r, modelInfo.Provider)
+	if enforceProviderACL(w, r, modelInfo.Provider) {
+		return true
+	}
+	qualified := modelInfo.Model
+	if modelInfo.Provider != "" && modelInfo.Model != "" {
+		qualified = modelInfo.Provider + "/" + modelInfo.Model
+	}
+	return enforceModelListACL(w, r, qualified, modelInfo.Model, requested)
 }

@@ -378,3 +378,73 @@ func TestDomainEndpointRowShowsTheClientPath(t *testing.T) {
 		t.Errorf("the /v1 suffix is built in %d places, want 1", n)
 	}
 }
+
+// TestUIKeyModalAndAclPickerTheme pins the Create Key / Edit Key Access modal
+// layout, ACL picker CSS specificity fixes, theme alignment, and dashboard
+// provider display-name resolution (no raw provider codes in dropdown rows).
+func TestUIKeyModalAndAclPickerTheme(t *testing.T) {
+	ui := readEmbeddedUI(t)
+
+	for _, need := range []string{
+		`.acl-picker-list label.acl-picker-option`,
+		`.acl-picker-panel input.acl-picker-search`,
+		`.acl-tree-node`,
+		`.acl-tree-parent`,
+		`.acl-tree-children`,
+		`.modal-box.key-modal-box`,
+		`.key-modal-head`,
+		`.key-modal-body`,
+		`.key-modal-foot`,
+		`.acl-badge`,
+		`async function ensureAclProvidersLoaded()`,
+		`function aclProviderDisplayName(`,
+		`function aclTreeToggleProvider(`,
+		`function aclTreeToggleModel(`,
+		`function aclTreePayload(`,
+		`function switchKeyPolicyTab(`,
+		`function updateKeyPolicyBadges(`,
+		`function openKeyCreatedModal(`,
+		`function copyCreatedKey(`,
+		`function selectKeyExpiryPreset(`,
+		`function readKeyLimitsForm(`,
+		`id="key-created-modal"`,
+		`id="k-expires-at"`,
+		`id="k-max-rpm"`,
+		`id="k-max-rpd"`,
+		`id="key-acl-expires-at"`,
+		`id="key-acl-max-rpm"`,
+		`id="key-acl-max-rpd"`,
+		`data-tree="k-access"`,
+		`data-picker="k-allowed-combos"`,
+		`data-picker="k-allowed-kinds"`,
+		`data-tree="key-acl-access"`,
+	} {
+		if !strings.Contains(ui, need) {
+			t.Errorf("key modal / ACL picker UI missing %q", need)
+		}
+	}
+
+	// Hardcoded GitHub dark-blue colors that clashed with the charcoal +
+	// terracotta dashboard palette must not return in the ACL picker.
+	aclStart := strings.Index(ui, "/* ACL multi-select picker")
+	if aclStart < 0 {
+		t.Fatal("missing ACL multi-select picker CSS section")
+	}
+	aclCSS := ui[aclStart:]
+	if aclEnd := strings.Index(aclCSS, "/* ============================================================"); aclEnd > 0 {
+		aclCSS = aclCSS[:aclEnd]
+	}
+	for _, gone := range []string{
+		`#0f1724`,
+		`#0d1117`,
+		`rgba(59,130,246`,
+		`#93c5fd`,
+	} {
+		if strings.Contains(aclCSS, gone) {
+			t.Errorf("off-theme ACL picker style still present: %q", gone)
+		}
+	}
+	if strings.Contains(ui, `badge badge-danger`) {
+		t.Error("undefined class 'badge badge-danger' still present")
+	}
+}

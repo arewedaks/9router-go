@@ -510,6 +510,8 @@ type ProviderSummary struct {
 	Icon            string   `json:"icon,omitempty"`
 	Color           string   `json:"color,omitempty"`
 	RegistryName    string   `json:"registryName,omitempty"`
+	Alias           string   `json:"alias,omitempty"`
+	ModelPrefix     string   `json:"modelPrefix,omitempty"`
 	Website         string   `json:"website,omitempty"`
 	PriorityRank    int      `json:"priorityRank,omitempty"`
 	ServiceKinds    []string `json:"serviceKinds,omitempty"`
@@ -686,6 +688,14 @@ func applyProviderMeta(s *ProviderSummary, m providers.ProviderMeta, ok bool) {
 	s.Icon = m.Icon
 	s.Color = m.Color
 	s.RegistryName = m.Name
+	s.Alias = m.Alias
+	if s.ModelPrefix == "" {
+		if m.Alias != "" {
+			s.ModelPrefix = m.Alias
+		} else if m.ID != "" {
+			s.ModelPrefix = m.ID
+		}
+	}
 	s.Website = m.Website
 	s.PriorityRank = m.Priority
 	s.ServiceKinds = m.ServiceKinds
@@ -1501,9 +1511,13 @@ func (h *Handler) HandleListProviders(w http.ResponseWriter, r *http.Request) {
 		applyProviderMeta(&summary, meta, hasMeta)
 		// A generated node id is not a registry name. When the registry has no
 		// entry (compatible endpoints never do), show the node's own name so the
-		// card reads "Atria AI" rather than a uuid.
-		if providers.IsGeneratedNodeID(c.Provider) {
-			if node, ok := nodeMap[c.Provider]; ok && node.Name != nil && *node.Name != "" {
+		// card reads "Atria AI" rather than a uuid, and expose its model prefix
+		// so the ACL model picker can match "<prefix>/<model>" ids from /v1/models.
+		if node, ok := nodeMap[c.Provider]; ok {
+			if pfx := nodePrefixOf(node); pfx != "" {
+				summary.ModelPrefix = pfx
+			}
+			if providers.IsGeneratedNodeID(c.Provider) && node.Name != nil && *node.Name != "" {
 				summary.RegistryName = *node.Name
 			}
 		}
@@ -1898,16 +1912,67 @@ func (h *Handler) HandleListKeys(w http.ResponseWriter, r *http.Request) {
 	handlerutil.WriteJSON(w, http.StatusOK, keys)
 }
 
+// normalizeOptionalRFC3339 trims and validates an optional RFC3339 timestamp.
+// Empty/nil returns (nil, nil) meaning "no expiration".
+func normalizeOptionalRFC3339(raw *string) (*string, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	s := strings.TrimSpace(*raw)
+	if s == "" {
+		return nil, nil
+	}
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		t, err = time.Parse(time.RFC3339, s)
+		if err != nil {
+			return nil, fmt.Errorf("invalid expiresAt (must be RFC3339)")
+		}
+	}
+	out := t.UTC().Format(time.RFC3339)
+	return &out, nil
+}
+
 // HandleCreateKey creates a new API key.
 func (h *Handler) HandleCreateKey(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	var req struct {
-		Name string `json:"name"`
+		Name             string   `json:"name"`
+		AllowedProviders []string `json:"allowedProviders"`
+		AllowedCombos    []string `json:"allowedCombos"`
+		AllowedKinds     []string `json:"allowedKinds"`
+		AllowedModels    []string `json:"allowedModels"`
+		ExpiresAt        *string  `json:"expiresAt"`
+		MaxRpm           *int     `json:"maxRpm"`
+		MaxRpd           *int     `json:"maxRpd"`
 	}
 	_ = json.Unmarshal(body, &req)
 
 	if req.Name == "" {
 		req.Name = "default-key"
+	}
+
+	expiresAt, err := normalizeOptionalRFC3339(req.ExpiresAt)
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if req.MaxRpm != nil && *req.MaxRpm < 0 {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "maxRpm must be >= 0")
+		return
+	}
+	if req.MaxRpd != nil && *req.MaxRpd < 0 {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "maxRpd must be >= 0")
+		return
+	}
+	var maxRpm, maxRpd *int
+	if req.MaxRpm != nil && *req.MaxRpm > 0 {
+		v := *req.MaxRpm
+		maxRpm = &v
+	}
+	if req.MaxRpd != nil && *req.MaxRpd > 0 {
+		v := *req.MaxRpd
+		maxRpd = &v
 	}
 
 	// Generate standard sk-... key
@@ -1923,6 +1988,28 @@ func (h *Handler) HandleCreateKey(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+
+	hasACL := len(req.AllowedProviders) > 0 || len(req.AllowedCombos) > 0 || len(req.AllowedKinds) > 0 || len(req.AllowedModels) > 0
+	if hasACL {
+		if err := h.repo.UpdateApiKeyACL(id, req.AllowedProviders, req.AllowedCombos, req.AllowedKinds, req.AllowedModels); err != nil {
+			handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		apiKey.AllowedProviders = req.AllowedProviders
+		apiKey.AllowedCombos = req.AllowedCombos
+		apiKey.AllowedKinds = req.AllowedKinds
+		apiKey.AllowedModels = req.AllowedModels
+	}
+
+	if expiresAt != nil || maxRpm != nil || maxRpd != nil {
+		if err := h.repo.UpdateApiKeyLimits(id, expiresAt, maxRpm, maxRpd); err != nil {
+			handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		apiKey.ExpiresAt = expiresAt
+		apiKey.MaxRpm = maxRpm
+		apiKey.MaxRpd = maxRpd
 	}
 
 	handlerutil.WriteJSON(w, http.StatusOK, apiKey)
@@ -1967,7 +2054,7 @@ func (h *Handler) HandleDeleteKey(w http.ResponseWriter, r *http.Request) {
 // HandleUpdateKeyACL sets the access lists on a key.
 //
 // PUT /api/dashboard/keys/{id}/acl
-// Body: {"allowedProviders":null|[], "allowedCombos":null|[], "allowedKinds":null|[]}
+// Body: {"allowedProviders":null|[], "allowedCombos":null|[], "allowedKinds":null|[], "allowedModels":null|[]}
 //
 // A field absent from the body is left unchanged; an explicit null clears the
 // restriction. This is the operator-facing half of the ACL: enforcement lives
@@ -1975,59 +2062,157 @@ func (h *Handler) HandleDeleteKey(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) HandleUpdateKeyACL(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if id == "" {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "Missing key ID")
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "id is required")
 		return
 	}
 
-	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "Failed to read body")
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
 
-	// Pointer-to-slice distinguishes "absent" (leave alone) from "null"
-	// (clear the restriction) from "[]" (allow nothing).
-	var req struct {
-		AllowedProviders *[]string `json:"allowedProviders"`
-		AllowedCombos    *[]string `json:"allowedCombos"`
-		AllowedKinds     *[]string `json:"allowedKinds"`
-	}
-	if err := json.Unmarshal(body, &req); err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "Invalid JSON body")
+	var raw map[string]any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
 
-	keys, err := h.repo.GetAllApiKeys()
-	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	var existing *models.APIKey
-	for _, k := range keys {
-		if k.ID == id {
-			existing = k
+	aclFields := []string{"allowedProviders", "allowedCombos", "allowedKinds", "allowedModels", "expiresAt", "maxRpm", "maxRpd"}
+	hasAny := false
+	for _, f := range aclFields {
+		if _, ok := raw[f]; ok {
+			hasAny = true
 			break
 		}
 	}
-	if existing == nil {
-		handlerutil.WriteJSONError(w, http.StatusNotFound, "Key not found")
+	if !hasAny {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "at least one ACL or limit field is required")
 		return
 	}
 
-	providers, combos, kinds := existing.AllowedProviders, existing.AllowedCombos, existing.AllowedKinds
-	if req.AllowedProviders != nil {
-		providers = *req.AllowedProviders
-	}
-	if req.AllowedCombos != nil {
-		combos = *req.AllowedCombos
-	}
-	if req.AllowedKinds != nil {
-		kinds = *req.AllowedKinds
+	parseACL := func(field string) ([]string, bool, error) {
+		v, ok := raw[field]
+		if !ok {
+			return nil, false, nil
+		}
+		if v == nil {
+			return nil, true, nil
+		}
+		arr, ok := v.([]any)
+		if !ok {
+			return nil, false, fmt.Errorf("invalid %s", field)
+		}
+		out := make([]string, 0, len(arr))
+		for _, item := range arr {
+			s, ok := item.(string)
+			if !ok {
+				return nil, false, fmt.Errorf("invalid %s", field)
+			}
+			out = append(out, s)
+		}
+		return out, true, nil
 	}
 
-	if err := h.repo.UpdateApiKeyACL(id, providers, combos, kinds); err != nil {
+	parseOptInt := func(field string) (*int, bool, error) {
+		v, ok := raw[field]
+		if !ok {
+			return nil, false, nil
+		}
+		if v == nil {
+			return nil, true, nil
+		}
+		f, ok := v.(float64)
+		if !ok || f < 0 || f != float64(int(f)) {
+			return nil, false, fmt.Errorf("invalid %s", field)
+		}
+		n := int(f)
+		if n == 0 {
+			return nil, true, nil
+		}
+		return &n, true, nil
+	}
+
+	key, err := h.repo.GetApiKeyByID(id)
+	if err != nil || key == nil {
+		handlerutil.WriteJSONError(w, http.StatusNotFound, "api key not found")
+		return
+	}
+
+	providers := key.AllowedProviders
+	combos := key.AllowedCombos
+	kinds := key.AllowedKinds
+	allowedModels := key.AllowedModels
+	expiresAt := key.ExpiresAt
+	maxRpm := key.MaxRpm
+	maxRpd := key.MaxRpd
+
+	if v, ok, err := parseACL("allowedProviders"); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	} else if ok {
+		providers = v
+	}
+	if v, ok, err := parseACL("allowedCombos"); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	} else if ok {
+		combos = v
+	}
+	if v, ok, err := parseACL("allowedKinds"); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	} else if ok {
+		kinds = v
+	}
+	if v, ok, err := parseACL("allowedModels"); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	} else if ok {
+		allowedModels = v
+	}
+
+	limitsTouched := false
+	if v, ok := raw["expiresAt"]; ok {
+		limitsTouched = true
+		if v == nil {
+			expiresAt = nil
+		} else if s, ok := v.(string); ok {
+			norm, err := normalizeOptionalRFC3339(&s)
+			if err != nil {
+				handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			expiresAt = norm
+		} else {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid expiresAt")
+			return
+		}
+	}
+	if v, ok, err := parseOptInt("maxRpm"); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	} else if ok {
+		limitsTouched = true
+		maxRpm = v
+	}
+	if v, ok, err := parseOptInt("maxRpd"); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	} else if ok {
+		limitsTouched = true
+		maxRpd = v
+	}
+
+	if err := h.repo.UpdateApiKeyACL(id, providers, combos, kinds, allowedModels); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	if limitsTouched {
+		if err := h.repo.UpdateApiKeyLimits(id, expiresAt, maxRpm, maxRpd); err != nil {
+			handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 	}
 
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
@@ -2035,6 +2220,10 @@ func (h *Handler) HandleUpdateKeyACL(w http.ResponseWriter, r *http.Request) {
 		"allowedProviders": providers,
 		"allowedCombos":    combos,
 		"allowedKinds":     kinds,
+		"allowedModels":    allowedModels,
+		"expiresAt":        expiresAt,
+		"maxRpm":           maxRpm,
+		"maxRpd":           maxRpd,
 	})
 }
 

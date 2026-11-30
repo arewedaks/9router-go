@@ -38,7 +38,11 @@ func setupTestDB(t *testing.T) (*sql.DB, func()) {
 			createdAt TEXT NOT NULL,
 			allowedProviders TEXT,
 			allowedCombos TEXT,
-			allowedKinds TEXT
+			allowedKinds TEXT,
+			allowedModels TEXT,
+			expiresAt TEXT,
+			maxRpm INTEGER,
+			maxRpd INTEGER
 		);`,
 	}
 

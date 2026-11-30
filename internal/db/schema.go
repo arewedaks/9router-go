@@ -50,6 +50,12 @@ var extraColumns = []string{
 	// EWMA of time-to-first-byte per connection, in milliseconds, read by the
 	// "fastest" account strategy. 0 means never measured.
 	`ALTER TABLE providerConnections ADD COLUMN latencyMs INTEGER DEFAULT 0`,
+	// Per-key model allowlist. Nil/absent = all models allowed.
+	`ALTER TABLE apiKeys ADD COLUMN allowedModels TEXT`,
+	// Per-key optional expiration (RFC3339) and request rate limits (RPM / RPD).
+	`ALTER TABLE apiKeys ADD COLUMN expiresAt TEXT`,
+	`ALTER TABLE apiKeys ADD COLUMN maxRpm INTEGER`,
+	`ALTER TABLE apiKeys ADD COLUMN maxRpd INTEGER`,
 }
 
 // SchemaStatements returns the canonical CREATE TABLE statements. It is exported
@@ -66,7 +72,11 @@ func SchemaStatements() []string {
 			createdAt TEXT NOT NULL,
 			allowedProviders TEXT,
 			allowedCombos TEXT,
-			allowedKinds TEXT
+			allowedKinds TEXT,
+			allowedModels TEXT,
+			expiresAt TEXT,
+			maxRpm INTEGER,
+			maxRpd INTEGER
 		)`,
 		`CREATE TABLE IF NOT EXISTS providerConnections (
 			id TEXT PRIMARY KEY,

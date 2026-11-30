@@ -147,13 +147,71 @@ func TestEnforceModelACL_SessionRequestUnaffected(t *testing.T) {
 	}
 }
 
+// A key with AllowedModels configured restricts which models may be used.
+func TestEnforceModelACL_ModelAllowlisted(t *testing.T) {
+	key := &models.APIKey{ID: "k1", Key: "sk-x", IsActive: 1, AllowedModels: []string{"gpt-4o"}}
+	info := &ModelInfo{Provider: "openai", Model: "gpt-4o"}
+	w := httptest.NewRecorder()
+
+	if enforceModelACL(w, requestWithKey(key), info, "gpt-4o", "llm") {
+		t.Fatalf("allowed model was rejected: %s", w.Body.String())
+	}
+}
+
+// An unlisted model must be refused even when the provider is allowed.
+func TestEnforceModelACL_UnlistedModelDenied(t *testing.T) {
+	key := &models.APIKey{ID: "k1", Key: "sk-x", IsActive: 1, AllowedModels: []string{"gpt-4o"}}
+	info := &ModelInfo{Provider: "openai", Model: "gpt-4.1-mini"}
+	w := httptest.NewRecorder()
+
+	if !enforceModelACL(w, requestWithKey(key), info, "gpt-4.1-mini", "llm") {
+		t.Fatalf("unlisted model was accepted: %s", w.Body.String())
+	}
+}
+
+// An empty AllowedModels list denies all models.
+func TestEnforceModelACL_EmptyModelListDeniesAll(t *testing.T) {
+	key := &models.APIKey{ID: "k1", Key: "sk-x", IsActive: 1, AllowedModels: []string{}}
+	info := &ModelInfo{Provider: "openai", Model: "gpt-4o"}
+	w := httptest.NewRecorder()
+
+	if !enforceModelACL(w, requestWithKey(key), info, "gpt-4o", "llm") {
+		t.Fatalf("empty model list should deny all: %s", w.Body.String())
+	}
+}
+
+// A key with AllowedModels and AllowedProviders configured: both must be satisfied.
+func TestEnforceModelACL_BothModelAndProviderRestricted(t *testing.T) {
+	key := &models.APIKey{ID: "k1", Key: "sk-x", IsActive: 1,
+		AllowedProviders: []string{"openai"},
+		AllowedModels:    []string{"gpt-4o"},
+	}
+	info := &ModelInfo{Provider: "openai", Model: "gpt-4o"}
+	w := httptest.NewRecorder()
+
+	if enforceModelACL(w, requestWithKey(key), info, "gpt-4o", "llm") {
+		t.Fatalf("both-restricted key was rejected: %s", w.Body.String())
+	}
+}
+
+// A session-authenticated request carries no API key in context and must never
+// be blocked by a per-key model ACL.
+func TestEnforceModelACL_SessionModelUnaffected(t *testing.T) {
+	info := &ModelInfo{Provider: "anthropic", Model: "claude-sonnet-4"}
+	w := httptest.NewRecorder()
+
+	if enforceModelACL(w, requestWithKey(nil), info, "claude-sonnet-4", "llm") {
+		t.Fatal("a session-authenticated request must not be subject to a model ACL")
+	}
+}
+
 // providerOfComboEntry must resolve aliases so an ACL listing either form works.
 func TestProviderOfComboEntry_ResolvesAlias(t *testing.T) {
 	if got := providerOfComboEntry("cc/claude-sonnet-4"); got != "claude" {
-		t.Errorf("providerOfComboEntry(cc/...) = %q, want claude", got)
+		t.Errorf("providerOfComboEntry(cc/claude-sonnet-4) = %q, want claude", got)
 	}
 	if got := providerOfComboEntry("openai/gpt-4o"); got != "openai" {
-		t.Errorf("providerOfComboEntry(openai/...) = %q, want openai", got)
+		t.Errorf("providerOfComboEntry(openai/gpt-4o) = %q, want openai", got)
 	}
 	if got := providerOfComboEntry("noprefix"); got != "" {
 		t.Errorf("providerOfComboEntry(noprefix) = %q, want empty", got)

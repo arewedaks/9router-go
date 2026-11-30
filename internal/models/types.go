@@ -1,6 +1,9 @@
 package models
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // Meta represents a key-value meta record.
 type Meta struct {
@@ -60,8 +63,7 @@ type ProxyPool struct {
 
 // APIKey represents a client-facing authorization key.
 //
-// The three allowed* fields are a per-key access-control list. Semantics (kept
-// identical to VansRouter's isProviderAllowed/isComboAllowed/isKindAllowed):
+// The allowed* fields are a per-key access-control list. Semantics:
 //
 //	nil  → everything is allowed (the default, and how a pre-ACL row reads)
 //	[]   → nothing is allowed
@@ -80,6 +82,34 @@ type APIKey struct {
 	AllowedProviders []string `json:"allowedProviders,omitempty"`
 	AllowedCombos    []string `json:"allowedCombos,omitempty"`
 	AllowedKinds     []string `json:"allowedKinds,omitempty"`
+	AllowedModels    []string `json:"allowedModels,omitempty"`
+
+	// Optional expiration (RFC3339 UTC) and per-key request rate limits.
+	// Nil/empty or <= 0 means unrestricted.
+	ExpiresAt *string `json:"expiresAt,omitempty"`
+	MaxRpm    *int    `json:"maxRpm,omitempty"`
+	MaxRpd    *int    `json:"maxRpd,omitempty"`
+}
+
+// IsExpired reports whether this key has a configured ExpiresAt timestamp in
+// the past relative to now. A nil/empty or unparseable timestamp does not
+// expire the key.
+func (k *APIKey) IsExpired(now time.Time) bool {
+	if k == nil || k.ExpiresAt == nil {
+		return false
+	}
+	raw := strings.TrimSpace(*k.ExpiresAt)
+	if raw == "" {
+		return false
+	}
+	t, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		t, err = time.Parse(time.RFC3339, raw)
+		if err != nil {
+			return false
+		}
+	}
+	return now.After(t)
 }
 
 // IsProviderAllowed reports whether this key may use the given provider.
@@ -101,6 +131,31 @@ func (k *APIKey) IsKindAllowed(kind string) bool {
 	return aclAllows(k.AllowedKinds, kind)
 }
 
+// IsModelAllowed reports whether this key may use the given model.
+// Candidates are checked in order: exact model id as stored/resolved,
+// and any alternate form the caller provides. A nil list allows everything;
+// an empty list allows nothing.
+func (k *APIKey) IsModelAllowed(candidates ...string) bool {
+	if k.AllowedModels == nil {
+		return true
+	}
+	if len(k.AllowedModels) == 0 {
+		return false
+	}
+	for _, want := range candidates {
+		want = strings.TrimSpace(want)
+		if want == "" {
+			continue
+		}
+		for _, a := range k.AllowedModels {
+			if strings.EqualFold(strings.TrimSpace(a), want) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // aclAllows applies the shared nil/empty/specific semantics. nil means the list
 // was never configured, which must keep working exactly as before.
 func aclAllows(allowed []string, want string) bool {
@@ -120,8 +175,8 @@ type Combo struct {
 	ID        string  `json:"id"`
 	Name      string  `json:"name"`
 	Kind      *string `json:"kind,omitempty"`
-	Models    string  `json:"models"`    // JSON string representing model selection details
-	Strategy  string  `json:"strategy"`  // routing strategy: "fallback", "round-robin", "capacity", "fusion"
+	Models    string  `json:"models"`   // JSON string representing model selection details
+	Strategy  string  `json:"strategy"` // routing strategy: "fallback", "round-robin", "capacity", "fusion"
 	CreatedAt string  `json:"createdAt"`
 	UpdatedAt string  `json:"updatedAt"`
 }

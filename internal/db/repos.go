@@ -46,12 +46,14 @@ func (r *Repo) ValidateApiKey(key string) (bool, error) {
 // GetApiKeyByKey retrieves detailed APIKey information by key.
 func (r *Repo) GetApiKeyByKey(key string) (*models.APIKey, error) {
 	var apiKey models.APIKey
-	var allowedProviders, allowedCombos, allowedKinds sql.NullString
+	var allowedProviders, allowedCombos, allowedKinds, allowedModels sql.NullString
+	var expiresAt sql.NullString
+	var maxRpm, maxRpd sql.NullInt64
 	err := r.db.QueryRow(
-		"SELECT id, key, name, machineId, isActive, createdAt, allowedProviders, allowedCombos, allowedKinds FROM apiKeys WHERE key = ? LIMIT 1",
+		"SELECT id, key, name, machineId, isActive, createdAt, allowedProviders, allowedCombos, allowedKinds, allowedModels, expiresAt, maxRpm, maxRpd FROM apiKeys WHERE key = ? LIMIT 1",
 		key,
 	).Scan(&apiKey.ID, &apiKey.Key, &apiKey.Name, &apiKey.MachineID, &apiKey.IsActive, &apiKey.CreatedAt,
-		&allowedProviders, &allowedCombos, &allowedKinds)
+		&allowedProviders, &allowedCombos, &allowedKinds, &allowedModels, &expiresAt, &maxRpm, &maxRpd)
 
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -62,6 +64,19 @@ func (r *Repo) GetApiKeyByKey(key string) (*models.APIKey, error) {
 	apiKey.AllowedProviders = decodeACLList(allowedProviders)
 	apiKey.AllowedCombos = decodeACLList(allowedCombos)
 	apiKey.AllowedKinds = decodeACLList(allowedKinds)
+	apiKey.AllowedModels = decodeACLList(allowedModels)
+	if expiresAt.Valid && expiresAt.String != "" {
+		v := expiresAt.String
+		apiKey.ExpiresAt = &v
+	}
+	if maxRpm.Valid && maxRpm.Int64 > 0 {
+		v := int(maxRpm.Int64)
+		apiKey.MaxRpm = &v
+	}
+	if maxRpd.Valid && maxRpd.Int64 > 0 {
+		v := int(maxRpd.Int64)
+		apiKey.MaxRpd = &v
+	}
 	return &apiKey, nil
 }
 

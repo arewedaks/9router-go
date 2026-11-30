@@ -4,7 +4,9 @@ import (
 	"9router/proxy/internal/log"
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"9router/proxy/internal/db"
 	"9router/proxy/internal/handlerutil"
@@ -40,6 +42,7 @@ func RequireApiKey(repo *db.Repo) func(http.Handler) http.Handler {
 // API key, and a browser cookie leaking into them would broaden the credential's
 // reach for no benefit. An empty list means "every path".
 func RequireApiKeyWithSession(repo *db.Repo, verifySession func(token string) bool, sessionPaths ...string) func(http.Handler) http.Handler {
+	limiter := NewKeyRateLimiter()
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// Dashboard session first: it is the credential a logged-in browser
@@ -71,6 +74,27 @@ func RequireApiKeyWithSession(repo *db.Repo, verifySession func(token string) bo
 
 			if apiKeyObj.IsActive != 1 {
 				handlerutil.WriteJSONError(w, http.StatusUnauthorized, "Invalid or inactive API key.")
+				return
+			}
+
+			now := time.Now()
+			if apiKeyObj.IsExpired(now) {
+				handlerutil.WriteJSONError(w, http.StatusUnauthorized, "API key has expired.")
+				return
+			}
+
+			var maxRpm, maxRpd int
+			if apiKeyObj.MaxRpm != nil {
+				maxRpm = *apiKeyObj.MaxRpm
+			}
+			if apiKeyObj.MaxRpd != nil {
+				maxRpd = *apiKeyObj.MaxRpd
+			}
+			if ok, reason, retrySec := limiter.Allow(apiKeyObj.ID, maxRpm, maxRpd, now); !ok {
+				if retrySec > 0 {
+					w.Header().Set("Retry-After", strconv.Itoa(retrySec))
+				}
+				handlerutil.WriteJSONError(w, http.StatusTooManyRequests, reason)
 				return
 			}
 

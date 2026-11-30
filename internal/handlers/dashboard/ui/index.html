@@ -1382,6 +1382,377 @@
     .combo-picker-row:hover { background: var(--panel-hover); }
     .sub-id { font-size: 0.75rem; color: var(--muted); font-family: monospace; display: block; margin-top: 2px; }
 
+    /* ACL multi-select picker — matched to dashboard charcoal & terracotta tokens */
+    .acl-picker { position: relative; }
+    .acl-picker-trigger {
+      min-height: 42px;
+      padding: 7px 36px 7px 12px;
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-field);
+      background: var(--glass);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      position: relative;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .acl-picker-trigger:hover { border-color: rgba(255, 255, 255, 0.22); }
+    .acl-picker-trigger:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(229, 106, 74, 0.2), inset 0 1px 2px rgba(0, 0, 0, 0.2); }
+    .acl-picker-trigger.open { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(229, 106, 74, 0.2), inset 0 1px 2px rgba(0, 0, 0, 0.2); }
+    .acl-picker-caret { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 13px; pointer-events: none; transition: transform 0.16s ease, color 0.16s ease; }
+    .acl-picker-trigger.open .acl-picker-caret { transform: translateY(-50%) rotate(180deg); color: var(--primary); }
+    .acl-picker-placeholder { color: var(--muted); font-size: 0.84rem; padding: 2px 0; }
+    .acl-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      max-width: 100%;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(229, 106, 74, 0.16);
+      border: 1px solid rgba(229, 106, 74, 0.34);
+      color: #f4b59c;
+      font-size: 0.76rem;
+      font-weight: 500;
+      line-height: 1.35;
+    }
+    .acl-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+    .acl-chip button { border: 0; background: none; color: inherit; cursor: pointer; padding: 0 2px; font-size: 14px; line-height: 1; opacity: 0.78; border-radius: 999px; transition: opacity 0.12s, background-color 0.12s; }
+    .acl-chip button:hover { opacity: 1; background: rgba(229, 106, 74, 0.24); }
+    .acl-picker-panel {
+      display: none;
+      position: static;
+      margin-top: 8px;
+      border: 1px solid var(--glass-border-strong);
+      border-radius: 10px;
+      background: #1d1d1d;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
+      overflow: hidden;
+    }
+    .acl-picker-panel.open { display: block; }
+    .acl-picker-search-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.02);
+    }
+    .acl-picker-search-wrap .msym { font-size: 16px; color: var(--muted); flex-shrink: 0; }
+    .acl-picker-panel input.acl-picker-search {
+      width: 100%;
+      border: 0;
+      border-radius: 0;
+      padding: 10px 0;
+      background: transparent;
+      color: var(--text);
+      outline: none;
+      font-size: 0.84rem;
+      box-shadow: none;
+    }
+    .acl-picker-panel input.acl-picker-search:focus { border: 0; box-shadow: none; }
+    .acl-picker-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      background: #222222;
+    }
+    .acl-picker-actions .btn { min-height: 26px; padding: 3px 10px; font-size: 0.74rem; border-radius: 6px; }
+    .acl-picker-count { margin-left: auto; font-size: 0.74rem; color: var(--muted); white-space: nowrap; }
+    .acl-picker-list { max-height: 240px; overflow-y: auto; padding: 4px 0; background: #1d1d1d; }
+    .acl-picker-group {
+      padding: 8px 12px 5px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #f4b59c;
+      position: sticky;
+      top: 0;
+      background: #1d1d1d;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      z-index: 1;
+    }
+    .acl-picker-list label.acl-picker-option {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      margin-bottom: 0;
+      cursor: pointer;
+      font-size: 0.84rem;
+      color: var(--text);
+      transition: background-color 0.12s;
+    }
+    .acl-picker-list label.acl-picker-option:hover { background: var(--panel-hover); }
+    .acl-picker-list label.acl-picker-option.selected { background: rgba(229, 106, 74, 0.09); }
+    .acl-picker-list label.acl-picker-option input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--primary); flex-shrink: 0; cursor: pointer; margin: 0; }
+    .acl-picker-list label.acl-picker-option .opt-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+    .acl-picker-list label.acl-picker-option .opt-meta { color: var(--muted); font-size: 0.74rem; white-space: nowrap; }
+    .acl-picker-empty { padding: 16px 12px; color: var(--muted); font-size: 0.82rem; text-align: center; }
+
+    /* Provider -> Model tree inside ACL picker */
+    .acl-tree-node { border-bottom: 1px solid rgba(255, 255, 255, 0.04); }
+    .acl-tree-node:last-child { border-bottom: none; }
+    .acl-tree-parent {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px 8px 8px;
+      background: #1d1d1d;
+      transition: background-color 0.12s;
+    }
+    .acl-tree-parent:hover { background: var(--panel-hover); }
+    .acl-tree-parent.selected { background: rgba(229, 106, 74, 0.08); }
+    .acl-tree-expand {
+      width: 22px;
+      height: 22px;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      padding: 0;
+      transition: background-color 0.12s, color 0.12s, transform 0.15s ease;
+    }
+    .acl-tree-expand:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); }
+    .acl-tree-expand.open .msym { transform: rotate(90deg); color: var(--primary); }
+    .acl-tree-expand .msym { font-size: 18px; transition: transform 0.15s ease; }
+    .acl-tree-expand.leaf { visibility: hidden; pointer-events: none; }
+    .acl-tree-parent input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--primary);
+      flex-shrink: 0;
+      cursor: pointer;
+      margin: 0;
+    }
+    .acl-tree-parent-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+    .acl-tree-badge {
+      font-size: 0.72rem;
+      color: var(--muted);
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .acl-tree-badge.has-sel {
+      background: rgba(229, 106, 74, 0.14);
+      border-color: rgba(229, 106, 74, 0.32);
+      color: #f4b59c;
+    }
+    .acl-tree-children {
+      margin: 0 0 6px 19px;
+      padding-left: 12px;
+      border-left: 1px solid rgba(255, 255, 255, 0.09);
+    }
+    .acl-tree-children label.acl-picker-option {
+      padding: 6px 10px;
+      border-radius: 6px;
+      margin-right: 8px;
+      font-size: 0.82rem;
+    }
+
+    /* Create Key & Edit Key Access modals: fixed header/footer with scrollable body */
+    .modal-box.key-modal-box {
+      padding: 0;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      max-height: 86vh;
+      max-height: 86dvh;
+    }
+    .key-modal-head {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 18px 22px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--glass-strong);
+    }
+    .key-modal-title { display: flex; align-items: center; gap: 9px; font-size: 1.05rem; font-weight: 600; color: #fff; margin: 0; }
+    .key-modal-sub { font-size: 0.8rem; color: var(--muted); margin: 4px 0 0; line-height: 1.4; }
+    .key-modal-body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 18px 22px; }
+    .key-modal-section { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+    .key-modal-section-title { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; display: flex; align-items: center; gap: 6px; }
+    .key-modal-foot {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 22px;
+      border-top: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.16);
+    }
+    .key-modal-foot-summary {
+      font-size: 0.78rem;
+      color: var(--muted);
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .key-modal-foot-summary strong { color: #f4b59c; font-weight: 600; }
+    .key-modal-foot-actions { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .key-policy-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
+      overflow-x: auto;
+    }
+    .key-policy-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.15s, border-color 0.15s, background-color 0.15s;
+      border-radius: 6px 6px 0 0;
+    }
+    .key-policy-tab:hover { color: var(--text); background: rgba(255, 255, 255, 0.03); }
+    .key-policy-tab.active { color: #fff; border-bottom-color: var(--primary); }
+    .key-policy-tab .msym { font-size: 16px; color: inherit; }
+    .key-policy-tab.active .msym { color: var(--primary); }
+    .key-policy-tab-badge {
+      font-size: 0.68rem;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(229, 106, 74, 0.18);
+      border: 1px solid rgba(229, 106, 74, 0.36);
+      color: #f4b59c;
+      line-height: 1.3;
+    }
+    .key-policy-pane { display: none; }
+    .key-policy-pane.active { display: block; }
+    .key-created-secret {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--code-bg);
+      border: 1px solid var(--glass-border-strong);
+      margin: 12px 0;
+    }
+    .key-created-secret code {
+      flex: 1;
+      min-width: 0;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 0.86rem;
+      color: #f4b59c;
+      word-break: break-all;
+      user-select: all;
+    }
+    .key-created-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 10px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .key-exp-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .key-exp-pill {
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass);
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s, background-color 0.15s;
+    }
+    .key-exp-pill:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.22); }
+    .key-exp-pill.active {
+      background: rgba(229, 106, 74, 0.16);
+      border-color: rgba(229, 106, 74, 0.45);
+      color: #f4b59c;
+    }
+    .key-exp-input {
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      color: var(--text);
+      padding: 9px 13px;
+      border-radius: var(--radius-field);
+      font-size: 0.85rem;
+      width: 100%;
+      outline: none;
+      color-scheme: dark;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .key-exp-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(229, 106, 74, 0.2);
+    }
+    .key-limits-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 520px) {
+      .key-limits-grid { grid-template-columns: 1fr; }
+    }
+    .acl-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 500;
+      background: var(--panel-hover);
+      border: 1px solid var(--glass-border);
+      color: var(--text);
+      max-width: 260px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .acl-badge-danger { background: #2d1214; border-color: #da3633; color: #f85149; }
+    .key-actions-cell { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; white-space: nowrap; }
+
     /* ============================================================
        Next.js 9router parity: Google Material Symbols icon font
        (self-hosted subset via CSS ligatures — no CDN needed at runtime
@@ -3426,12 +3797,13 @@
               <th>Active</th>
               <th>Key Name</th>
               <th>Secret</th>
+              <th>Access</th>
               <th>Created</th>
               <th style="text-align: right;">Actions</th>
             </tr>
           </thead>
           <tbody id="endpoint-keys-body">
-            <tr><td colspan="5" style="text-align: center; color: var(--muted);">Loading keys…</td></tr>
+            <tr><td colspan="6" style="text-align: center; color: var(--muted);">Loading keys…</td></tr>
           </tbody>
         </table>
       </div>
@@ -4825,18 +5197,235 @@
 
 <!-- ADD KEY MODAL -->
 <div class="modal-overlay" id="key-modal">
-  <div class="modal-box">
-    <div class="section-header" style="margin-bottom: 16px;">
-      <h3 style="font-size: 1.1rem; color: #fff;">Generate Client API Key</h3>
-      <button class="btn btn-sm" onclick="closeModal('key-modal')">✕</button>
+  <div class="modal-box key-modal-box" style="max-width: 680px;">
+    <div class="key-modal-head">
+      <div>
+        <h3 class="key-modal-title"><span class="msym" style="font-size:20px;color:var(--primary);">vpn_key</span> Generate Client API Key</h3>
+        <p class="key-modal-sub">Create a client key and configure optional access restrictions across providers, models, combos, and endpoint kinds.</p>
+      </div>
+      <button class="btn btn-sm" onclick="closeModal('key-modal')" aria-label="Close">✕</button>
     </div>
-    <div class="form-group">
-      <label>Key Name / Client Tag</label>
-      <input type="text" id="k-name" placeholder="e.g. Termux Claude Code or Cursor Mac">
+
+    <div class="key-modal-body">
+      <div class="form-group">
+        <label for="k-name">Key Name / Client Tag</label>
+        <input type="text" id="k-name" placeholder="e.g. Termux Claude Code or Cursor Mac">
+      </div>
+
+      <div class="key-modal-section">
+        <div class="key-policy-tabs" role="tablist" data-tab-group="create-key">
+          <button type="button" class="key-policy-tab active" role="tab" data-tab-group="create-key" data-tab="models" onclick="switchKeyPolicyTab('create-key', 'models')">
+            <span class="msym">dns</span> Providers &amp; Models <span class="key-policy-tab-badge" id="badge-create-models" style="display:none;"></span>
+          </button>
+          <button type="button" class="key-policy-tab" role="tab" data-tab-group="create-key" data-tab="combos" onclick="switchKeyPolicyTab('create-key', 'combos')">
+            <span class="msym">merge</span> Combos <span class="key-policy-tab-badge" id="badge-create-combos" style="display:none;"></span>
+          </button>
+          <button type="button" class="key-policy-tab" role="tab" data-tab-group="create-key" data-tab="kinds" onclick="switchKeyPolicyTab('create-key', 'kinds')">
+            <span class="msym">api</span> Endpoint Kinds <span class="key-policy-tab-badge" id="badge-create-kinds" style="display:none;"></span>
+          </button>
+          <button type="button" class="key-policy-tab" role="tab" data-tab-group="create-key" data-tab="limits" onclick="switchKeyPolicyTab('create-key', 'limits')">
+            <span class="msym">speed</span> Limits &amp; Expiry <span class="key-policy-tab-badge" id="badge-create-limits" style="display:none;"></span>
+          </button>
+        </div>
+
+        <div class="key-policy-pane active" data-tab-group="create-key" data-pane="models">
+          <div class="form-group" style="margin-bottom: 0;">
+            <label>Allowed Providers &amp; Models <span style="color:var(--muted);font-weight:400;">(empty = all allowed)</span></label>
+            <div class="acl-picker" data-tree="k-access">
+              <div class="acl-picker-trigger" data-tree="k-access" data-placeholder="All providers &amp; models allowed" tabindex="0" role="button" onclick="toggleAclTree('k-access')"></div>
+              <div class="acl-picker-panel" data-tree="k-access"></div>
+            </div>
+            <p class="hint-text">Check a provider to select all of its models, or expand it to pick specific models.</p>
+          </div>
+        </div>
+
+        <div class="key-policy-pane" data-tab-group="create-key" data-pane="combos">
+          <div class="form-group" style="margin-bottom: 0;">
+            <label>Allowed Combos <span style="color:var(--muted);font-weight:400;">(empty = all combos allowed)</span></label>
+            <div class="acl-picker" data-picker="k-allowed-combos">
+              <div class="acl-picker-trigger" data-picker="k-allowed-combos" data-placeholder="All combos allowed" tabindex="0" role="button" onclick="toggleAclPicker('k-allowed-combos')"></div>
+              <div class="acl-picker-panel" data-picker="k-allowed-combos"></div>
+            </div>
+            <p class="hint-text">Restrict which model combos this API key is allowed to call.</p>
+          </div>
+        </div>
+
+        <div class="key-policy-pane" data-tab-group="create-key" data-pane="kinds">
+          <div class="form-group" style="margin-bottom: 0;">
+            <label>Allowed Endpoint Kinds <span style="color:var(--muted);font-weight:400;">(empty = all kinds allowed)</span></label>
+            <div class="acl-picker" data-picker="k-allowed-kinds">
+              <div class="acl-picker-trigger" data-picker="k-allowed-kinds" data-placeholder="All endpoint kinds allowed" tabindex="0" role="button" onclick="toggleAclPicker('k-allowed-kinds')"></div>
+              <div class="acl-picker-panel" data-picker="k-allowed-kinds"></div>
+            </div>
+            <p class="hint-text">Kinds: chat, responses, embeddings, image, audio, music, rerank, moderation, search.</p>
+          </div>
+        </div>
+
+        <div class="key-policy-pane" data-tab-group="create-key" data-pane="limits">
+          <div class="form-group">
+            <label>Key Expiration <span style="color:var(--muted);font-weight:400;">(optional)</span></label>
+            <div class="key-exp-presets" data-exp-group="create">
+              <button type="button" class="key-exp-pill active" data-exp-preset="never" onclick="selectKeyExpiryPreset('create', 'never')">Never</button>
+              <button type="button" class="key-exp-pill" data-exp-preset="24h" onclick="selectKeyExpiryPreset('create', '24h')">24 hours</button>
+              <button type="button" class="key-exp-pill" data-exp-preset="7d" onclick="selectKeyExpiryPreset('create', '7d')">7 days</button>
+              <button type="button" class="key-exp-pill" data-exp-preset="30d" onclick="selectKeyExpiryPreset('create', '30d')">30 days</button>
+              <button type="button" class="key-exp-pill" data-exp-preset="90d" onclick="selectKeyExpiryPreset('create', '90d')">90 days</button>
+              <button type="button" class="key-exp-pill" data-exp-preset="custom" onclick="selectKeyExpiryPreset('create', 'custom')">Custom</button>
+            </div>
+            <input type="datetime-local" id="k-expires-at" class="key-exp-input" style="display:none;" oninput="onKeyExpiryInput('create')">
+            <p class="hint-text" id="k-expires-hint">Never expires.</p>
+          </div>
+          <div class="key-limits-grid">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="k-max-rpm">Max Requests / Minute (RPM)</label>
+              <input type="number" id="k-max-rpm" min="0" step="1" placeholder="Unlimited" oninput="updateKeyPolicyBadges()">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="k-max-rpd">Max Requests / Day (RPD)</label>
+              <input type="number" id="k-max-rpd" min="0" step="1" placeholder="Unlimited" oninput="updateKeyPolicyBadges()">
+            </div>
+          </div>
+          <p class="hint-text" style="margin-top: 8px;">Leave empty or 0 for unlimited requests. Daily quota resets at 00:00 UTC.</p>
+        </div>
+      </div>
     </div>
-    <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px;">
-      <button class="btn" onclick="closeModal('key-modal')">Cancel</button>
-      <button class="btn btn-primary" onclick="saveKey()">Generate Key</button>
+
+    <div class="key-modal-foot">
+      <div class="key-modal-foot-summary" id="create-key-policy-summary">Full access (unrestricted)</div>
+      <div class="key-modal-foot-actions">
+        <button class="btn" onclick="closeModal('key-modal')">Cancel</button>
+        <button class="btn btn-primary" onclick="saveKey()"><span class="msym" style="font-size:16px;">add</span> Generate Key</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- KEY CREATED MODAL -->
+<div class="modal-overlay" id="key-created-modal">
+  <div class="modal-box key-modal-box" style="max-width: 560px;">
+    <div class="key-modal-head">
+      <div>
+        <h3 class="key-modal-title"><span class="msym" style="font-size:20px;color:#3fb950;">check_circle</span> API Key Generated</h3>
+        <p id="key-created-name" class="key-modal-sub"></p>
+      </div>
+      <button class="btn btn-sm" onclick="closeModal('key-created-modal')" aria-label="Close">✕</button>
+    </div>
+
+    <div class="key-modal-body">
+      <p style="font-size:0.82rem;color:var(--muted);margin:0;">Copy this key for your client configuration. Treat API keys as secrets.</p>
+      <div class="key-created-secret">
+        <code id="key-created-value"></code>
+        <button type="button" class="btn btn-sm btn-primary" id="key-created-copy-btn" onclick="copyCreatedKey()">
+          <span class="msym" style="font-size:15px;">content_copy</span> Copy
+        </button>
+      </div>
+      <div class="key-created-meta" id="key-created-acl"></div>
+    </div>
+
+    <div class="key-modal-foot">
+      <div class="key-modal-foot-summary">Key is active and ready to use</div>
+      <div class="key-modal-foot-actions">
+        <button class="btn btn-primary" onclick="closeModal('key-created-modal')">Done</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT KEY ACL MODAL -->
+<div class="modal-overlay" id="key-acl-modal">
+  <div class="modal-box key-modal-box" style="max-width: 680px;">
+    <div class="key-modal-head">
+      <div>
+        <h3 class="key-modal-title"><span class="msym" style="font-size:20px;color:var(--primary);">tune</span> Edit Key Access</h3>
+        <p id="key-acl-target" class="key-modal-sub"></p>
+      </div>
+      <button class="btn btn-sm" onclick="closeModal('key-acl-modal')" aria-label="Close">✕</button>
+    </div>
+    <input type="hidden" id="key-acl-id">
+
+    <div class="key-modal-body">
+      <div class="key-policy-tabs" role="tablist" data-tab-group="edit-key">
+        <button type="button" class="key-policy-tab active" role="tab" data-tab-group="edit-key" data-tab="models" onclick="switchKeyPolicyTab('edit-key', 'models')">
+          <span class="msym">dns</span> Providers &amp; Models <span class="key-policy-tab-badge" id="badge-edit-models" style="display:none;"></span>
+        </button>
+        <button type="button" class="key-policy-tab" role="tab" data-tab-group="edit-key" data-tab="combos" onclick="switchKeyPolicyTab('edit-key', 'combos')">
+          <span class="msym">merge</span> Combos <span class="key-policy-tab-badge" id="badge-edit-combos" style="display:none;"></span>
+        </button>
+        <button type="button" class="key-policy-tab" role="tab" data-tab-group="edit-key" data-tab="kinds" onclick="switchKeyPolicyTab('edit-key', 'kinds')">
+          <span class="msym">api</span> Endpoint Kinds <span class="key-policy-tab-badge" id="badge-edit-kinds" style="display:none;"></span>
+        </button>
+        <button type="button" class="key-policy-tab" role="tab" data-tab-group="edit-key" data-tab="limits" onclick="switchKeyPolicyTab('edit-key', 'limits')">
+          <span class="msym">speed</span> Limits &amp; Expiry <span class="key-policy-tab-badge" id="badge-edit-limits" style="display:none;"></span>
+        </button>
+      </div>
+
+      <div class="key-policy-pane active" data-tab-group="edit-key" data-pane="models">
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>Allowed Providers &amp; Models <span style="color:var(--muted);font-weight:400;">(empty = all allowed)</span></label>
+          <div class="acl-picker" data-tree="key-acl-access">
+            <div class="acl-picker-trigger" data-tree="key-acl-access" data-placeholder="All providers &amp; models allowed" tabindex="0" role="button" onclick="toggleAclTree('key-acl-access')"></div>
+            <div class="acl-picker-panel" data-tree="key-acl-access"></div>
+          </div>
+          <p class="hint-text">Check a provider to select all of its models, or expand it to pick specific models.</p>
+        </div>
+      </div>
+
+      <div class="key-policy-pane" data-tab-group="edit-key" data-pane="combos">
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>Allowed Combos <span style="color:var(--muted);font-weight:400;">(empty = all combos allowed)</span></label>
+          <div class="acl-picker" data-picker="key-acl-combos">
+            <div class="acl-picker-trigger" data-picker="key-acl-combos" data-placeholder="All combos allowed" tabindex="0" role="button" onclick="toggleAclPicker('key-acl-combos')"></div>
+            <div class="acl-picker-panel" data-picker="key-acl-combos"></div>
+          </div>
+          <p class="hint-text">Restrict which model combos this API key is allowed to call.</p>
+        </div>
+      </div>
+
+      <div class="key-policy-pane" data-tab-group="edit-key" data-pane="kinds">
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>Allowed Endpoint Kinds <span style="color:var(--muted);font-weight:400;">(empty = all kinds allowed)</span></label>
+          <div class="acl-picker" data-picker="key-acl-kinds">
+            <div class="acl-picker-trigger" data-picker="key-acl-kinds" data-placeholder="All endpoint kinds allowed" tabindex="0" role="button" onclick="toggleAclPicker('key-acl-kinds')"></div>
+            <div class="acl-picker-panel" data-picker="key-acl-kinds"></div>
+          </div>
+          <p class="hint-text">Kinds: chat, responses, embeddings, image, audio, music, rerank, moderation, search.</p>
+        </div>
+      </div>
+
+      <div class="key-policy-pane" data-tab-group="edit-key" data-pane="limits">
+        <div class="form-group">
+          <label>Key Expiration <span style="color:var(--muted);font-weight:400;">(optional)</span></label>
+          <div class="key-exp-presets" data-exp-group="edit">
+            <button type="button" class="key-exp-pill active" data-exp-preset="never" onclick="selectKeyExpiryPreset('edit', 'never')">Never</button>
+            <button type="button" class="key-exp-pill" data-exp-preset="24h" onclick="selectKeyExpiryPreset('edit', '24h')">24 hours</button>
+            <button type="button" class="key-exp-pill" data-exp-preset="7d" onclick="selectKeyExpiryPreset('edit', '7d')">7 days</button>
+            <button type="button" class="key-exp-pill" data-exp-preset="30d" onclick="selectKeyExpiryPreset('edit', '30d')">30 days</button>
+            <button type="button" class="key-exp-pill" data-exp-preset="90d" onclick="selectKeyExpiryPreset('edit', '90d')">90 days</button>
+            <button type="button" class="key-exp-pill" data-exp-preset="custom" onclick="selectKeyExpiryPreset('edit', 'custom')">Custom</button>
+          </div>
+          <input type="datetime-local" id="key-acl-expires-at" class="key-exp-input" style="display:none;" oninput="onKeyExpiryInput('edit')">
+          <p class="hint-text" id="key-acl-expires-hint">Never expires.</p>
+        </div>
+        <div class="key-limits-grid">
+          <div class="form-group" style="margin-bottom: 0;">
+            <label for="key-acl-max-rpm">Max Requests / Minute (RPM)</label>
+            <input type="number" id="key-acl-max-rpm" min="0" step="1" placeholder="Unlimited" oninput="updateKeyPolicyBadges()">
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label for="key-acl-max-rpd">Max Requests / Day (RPD)</label>
+            <input type="number" id="key-acl-max-rpd" min="0" step="1" placeholder="Unlimited" oninput="updateKeyPolicyBadges()">
+          </div>
+        </div>
+        <p class="hint-text" style="margin-top: 8px;">Leave empty or 0 for unlimited requests. Daily quota resets at 00:00 UTC.</p>
+      </div>
+    </div>
+
+    <div class="key-modal-foot">
+      <div class="key-modal-foot-summary" id="edit-key-policy-summary">Full access (unrestricted)</div>
+      <div class="key-modal-foot-actions">
+        <button class="btn" onclick="closeModal('key-acl-modal')">Cancel</button>
+        <button class="btn btn-primary" onclick="saveKeyAcl()"><span class="msym" style="font-size:16px;">save</span> Save Access</button>
+      </div>
     </div>
   </div>
 </div>
@@ -13427,6 +14016,40 @@ if (input) input.placeholder = "http://127.0.0.1:20128/auth-callback?code=…&st
     toast("API key copied to clipboard.");
   }
 
+  function keyAclSummary(k) {
+    const parts = [];
+    const provNames = aclProviderNameMap();
+    const fmt = (label, arr, mapper) => {
+      if (arr == null) return;
+      if (arr.length === 0) { parts.push(`<span class="acl-badge acl-badge-danger">${label}: none</span>`); return; }
+      const mapped = mapper ? arr.map(mapper) : arr;
+      const shown = mapped.slice(0, 2).map(escapeHtml).join(", ");
+      const more = mapped.length > 2 ? ` +${mapped.length - 2}` : "";
+      parts.push(`<span class="acl-badge" title="${escapeHtml(mapped.join(", "))}">${label}: ${shown}${more}</span>`);
+    };
+    fmt("Providers", k.allowedProviders, v => provNames.get(v) || v);
+    fmt("Models", k.allowedModels);
+    fmt("Combos", k.allowedCombos);
+    fmt("Kinds", k.allowedKinds);
+    if (k.maxRpm && Number(k.maxRpm) > 0) {
+      parts.push(`<span class="acl-badge" title="Max ${Number(k.maxRpm)} requests per minute">${Number(k.maxRpm)} RPM</span>`);
+    }
+    if (k.maxRpd && Number(k.maxRpd) > 0) {
+      parts.push(`<span class="acl-badge" title="Max ${Number(k.maxRpd)} requests per day">${Number(k.maxRpd)}/day</span>`);
+    }
+    if (k.expiresAt) {
+      const expDate = new Date(k.expiresAt);
+      const isExp = !isNaN(expDate.getTime()) && expDate.getTime() < Date.now();
+      const shortDate = String(k.expiresAt).substring(0, 10);
+      if (isExp) {
+        parts.push(`<span class="acl-badge acl-badge-danger" title="Expired at ${escapeHtml(k.expiresAt)}">Expired</span>`);
+      } else {
+        parts.push(`<span class="acl-badge" title="Expires at ${escapeHtml(k.expiresAt)}">Exp ${escapeHtml(shortDate)}</span>`);
+      }
+    }
+    return parts.length ? `<div style="display:flex;flex-wrap:wrap;gap:4px;">${parts.join("")}</div>` : '<span style="color:var(--muted);font-size:0.8rem;">All models</span>';
+  }
+
   async function loadKeys() {
     const tbody = document.getElementById("endpoint-keys-body");
     const empty = document.getElementById("endpoint-keys-empty");
@@ -13438,6 +14061,10 @@ if (input) input.placeholder = "http://127.0.0.1:20128/auth-callback?code=…&st
       const keys = await res.json();
       allKeysById.clear();
       keys.forEach(k => allKeysById.set(k.id, k));
+
+      if (keys.some(k => Array.isArray(k.allowedProviders) && k.allowedProviders.length)) {
+        await ensureAclProvidersLoaded();
+      }
 
       if (empty) empty.style.display = keys.length ? "none" : "";
       if (table) table.style.display = keys.length ? "" : "none";
@@ -13468,11 +14095,17 @@ if (input) input.placeholder = "http://127.0.0.1:20128/auth-callback?code=…&st
               </button>
             </div>
           </td>
+          <td>${keyAclSummary(k)}</td>
           <td style="color:var(--muted); font-size: 0.8rem;">${k.createdAt ? escapeHtml(k.createdAt.substring(0, 10)) : "-"}</td>
           <td style="text-align: right;">
-            <button class="btn btn-sm btn-danger" onclick="deleteKey('${k.id}')">
-              <span class="msym" style="font-size:14px;vertical-align:-2px;">delete</span> Revoke
-            </button>
+            <div class="key-actions-cell">
+              <button class="btn btn-sm" onclick="openEditKeyAclModal('${k.id}')" title="Edit access">
+                <span class="msym" style="font-size:14px;vertical-align:-2px;">tune</span> Access
+              </button>
+              <button class="btn btn-sm btn-danger" onclick="deleteKey('${k.id}')">
+                <span class="msym" style="font-size:14px;vertical-align:-2px;">delete</span> Revoke
+              </button>
+            </div>
           </td>
         </tr>`;
       }).join("");
@@ -13481,22 +14114,716 @@ if (input) input.placeholder = "http://127.0.0.1:20128/auth-callback?code=…&st
     }
   }
 
+  // --- ACL multi-select pickers (combos/kinds) + Provider->Model tree ---
+  const ACL_PICKER_NAMES = ["k-allowed-combos","k-allowed-kinds","key-acl-combos","key-acl-kinds"];
+  const ACL_TREE_NAMES = ["k-access","key-acl-access"];
+  const ACL_KIND_OPTIONS = [
+    { value: "chat", label: "chat", meta: "chat completions" },
+    { value: "responses", label: "responses", meta: "responses API" },
+    { value: "embeddings", label: "embeddings", meta: "embeddings" },
+    { value: "image", label: "image", meta: "image generation" },
+    { value: "audio", label: "audio", meta: "speech/transcription" },
+    { value: "music", label: "music", meta: "music generation" },
+    { value: "rerank", label: "rerank", meta: "rerank" },
+    { value: "moderation", label: "moderation", meta: "moderation" },
+    { value: "search", label: "search", meta: "web search" },
+  ];
+  const aclPickerState = {};
+  const aclTreeState = {};
+  function _aclEsc(s) { return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+  function ensureAclPickerState(name) {
+    if (!aclPickerState[name]) aclPickerState[name] = { selected: new Set(), options: [], query: "", open: false };
+    return aclPickerState[name];
+  }
+  function ensureAclTreeState(name) {
+    if (!aclTreeState[name]) aclTreeState[name] = { nodes: [], selectedModels: new Set(), selectedEmptyProviders: new Set(), expanded: new Set(), query: "", open: false, loading: false };
+    return aclTreeState[name];
+  }
+  function aclPickerValues(name) { return Array.from(ensureAclPickerState(name).selected); }
+  function aclPickerPayload(name) { const vals = aclPickerValues(name); return vals.length ? vals : null; }
+  function setAclPickerValues(name, values) {
+    const st = ensureAclPickerState(name);
+    st.selected = new Set((Array.isArray(values) ? values : []).map(v => String(v).trim()).filter(Boolean));
+    renderAclPicker(name);
+  }
+  function clearAclPicker(name) {
+    const st = ensureAclPickerState(name);
+    st.query = "";
+    setAclPickerValues(name, []);
+  }
+  function toggleAclPicker(name, open) {
+    const st = ensureAclPickerState(name);
+    const want = typeof open === "boolean" ? open : !st.open;
+    ACL_TREE_NAMES.forEach(n => { ensureAclTreeState(n).open = false; });
+    ACL_PICKER_NAMES.forEach(n => { ensureAclPickerState(n).open = (n === name) ? want : false; });
+    document.querySelectorAll(".acl-picker-panel").forEach(p => p.classList.toggle("open", p.dataset.picker === name && want));
+    document.querySelectorAll(".acl-picker-trigger").forEach(t => t.classList.toggle("open", t.dataset.picker === name && want));
+    if (want) {
+      renderAclPicker(name);
+      const inp = document.querySelector(`.acl-picker-search[data-picker="${name}"]`);
+      if (inp) { inp.value = st.query || ""; inp.focus(); }
+    }
+  }
+  function toggleAclTree(name, open) {
+    const st = ensureAclTreeState(name);
+    const want = typeof open === "boolean" ? open : !st.open;
+    ACL_PICKER_NAMES.forEach(n => { ensureAclPickerState(n).open = false; });
+    ACL_TREE_NAMES.forEach(n => { ensureAclTreeState(n).open = (n === name) ? want : false; });
+    document.querySelectorAll(".acl-picker-panel").forEach(p => p.classList.toggle("open", p.dataset.tree === name && want));
+    document.querySelectorAll(".acl-picker-trigger").forEach(t => t.classList.toggle("open", t.dataset.tree === name && want));
+    if (want) {
+      renderAclTree(name);
+      const inp = document.querySelector(`.acl-picker-search[data-tree="${name}"]`);
+      if (inp) { inp.value = st.query || ""; inp.focus(); }
+    }
+  }
+  function closeAllAclPickers() {
+    ACL_PICKER_NAMES.forEach(n => { ensureAclPickerState(n).open = false; });
+    ACL_TREE_NAMES.forEach(n => { ensureAclTreeState(n).open = false; });
+    document.querySelectorAll(".acl-picker-panel,.acl-picker-trigger").forEach(el => el.classList.remove("open"));
+  }
+  document.addEventListener("click", (e) => {
+    const path = typeof e.composedPath === "function" ? e.composedPath() : [];
+    const inside = (e.target && e.target.closest && e.target.closest(".acl-picker")) ||
+      path.some(el => el && el.classList && el.classList.contains("acl-picker"));
+    if (!inside) closeAllAclPickers();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && (ACL_PICKER_NAMES.some(n => ensureAclPickerState(n).open) || ACL_TREE_NAMES.some(n => ensureAclTreeState(n).open))) {
+      e.stopPropagation();
+      closeAllAclPickers();
+      return;
+    }
+    if (e.key === "Enter" || e.key === " ") {
+      const trig = e.target.closest(".acl-picker-trigger[data-picker], .acl-picker-trigger[data-tree]");
+      if (trig) {
+        e.preventDefault();
+        if (trig.dataset.tree) toggleAclTree(trig.dataset.tree);
+        else toggleAclPicker(trig.dataset.picker);
+      }
+    }
+  });
+  function aclPickerRemove(name, value, ev) {
+    if (ev) ev.stopPropagation();
+    const st = ensureAclPickerState(name);
+    st.selected.delete(value);
+    renderAclPicker(name);
+  }
+  async function ensureAclProvidersLoaded() {
+    if (Array.isArray(allProviders) && allProviders.length) return allProviders;
+    try {
+      const res = await api("/api/dashboard/providers");
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) allProviders = data;
+      }
+    } catch (_) {}
+    return Array.isArray(allProviders) ? allProviders : [];
+  }
+  function aclProviderDisplayName(p, fallback) {
+    return String(p?.displayName || p?.registryName || p?.name || fallback || "").trim() || String(fallback || "");
+  }
+  async function aclComboOptions() {
+    let combos = (typeof lastCombos !== "undefined" && Array.isArray(lastCombos)) ? lastCombos.slice() : [];
+    if (!combos.length) {
+      try { const res = await api("/api/dashboard/combos"); if (res.ok) combos = await res.json(); } catch (_) {}
+    }
+    return combos.filter(c => c && c.name).map(c => ({ value: c.name, label: c.name, meta: Array.isArray(c.models) ? `${c.models.length} model${c.models.length===1?"":"s"}` : "" }))
+      .sort((a,b) => a.label.localeCompare(b.label));
+  }
+  function aclProviderNameMap() {
+    const map = new Map();
+    const providers = Array.isArray(allProviders) ? allProviders : [];
+    const put = (k, label) => {
+      const key = String(k || "").trim();
+      if (!key) return;
+      if (!map.has(key)) map.set(key, label);
+      const low = key.toLowerCase();
+      if (!map.has(low)) map.set(low, label);
+    };
+    for (const p of providers) {
+      const key = String(p?.provider || p?.id || "").trim();
+      if (!key) continue;
+      const label = aclProviderDisplayName(p, key);
+      put(key, label);
+      put(p?.id, label);
+      put(p?.alias, label);
+      put(p?.modelPrefix, label);
+    }
+    return map;
+  }
+  async function loadAclTreeNodes() {
+    const providers = await ensureAclProvidersLoaded();
+    const modelIds = await allComboModelIds();
+    const byId = new Map();
+    const keyToNode = new Map();
+    for (const p of providers) {
+      const id = String(p?.provider || p?.id || "").trim();
+      if (!id) continue;
+      let node = byId.get(id);
+      if (!node) {
+        node = { id, label: aclProviderDisplayName(p, id), keys: new Set(), models: [] };
+        byId.set(id, node);
+      }
+      [p?.provider, p?.id, p?.alias, p?.modelPrefix].forEach(k => {
+        const s = String(k || "").trim().toLowerCase();
+        if (s) {
+          node.keys.add(s);
+          if (!keyToNode.has(s)) keyToNode.set(s, node);
+        }
+      });
+    }
+    const seenModel = new Set();
+    for (const rawId of modelIds) {
+      const id = String(rawId || "").trim();
+      if (!id || seenModel.has(id)) continue;
+      seenModel.add(id);
+      const idx = id.indexOf("/");
+      const prov = idx > 0 ? id.slice(0, idx) : "";
+      const shortName = idx > 0 ? id.slice(idx + 1) : id;
+      const lowProv = prov.toLowerCase();
+      let node = lowProv ? keyToNode.get(lowProv) : null;
+      if (!node) {
+        const fallbackId = prov || "other";
+        node = byId.get(fallbackId);
+        if (!node) {
+          node = { id: fallbackId, label: prov || "Other", keys: new Set(lowProv ? [lowProv] : []), models: [] };
+          byId.set(fallbackId, node);
+          if (lowProv) keyToNode.set(lowProv, node);
+        }
+      }
+      node.models.push({ id, label: shortName });
+    }
+    const nodes = Array.from(byId.values());
+    nodes.forEach(n => n.models.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" })));
+    nodes.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }));
+    return nodes;
+  }
+  function _aclTreeNodeState(st, node) {
+    if (!node.models.length) {
+      const checked = st.selectedEmptyProviders.has(node.id);
+      return { checked, indeterminate: false, selCount: checked ? 1 : 0, total: 0 };
+    }
+    let selCount = 0;
+    for (const m of node.models) if (st.selectedModels.has(m.id)) selCount++;
+    return {
+      checked: selCount === node.models.length,
+      indeterminate: selCount > 0 && selCount < node.models.length,
+      selCount,
+      total: node.models.length,
+    };
+  }
+  function aclTreeToggleExpand(name, nodeId, ev) {
+    if (ev) ev.stopPropagation();
+    const st = ensureAclTreeState(name);
+    if (st.expanded.has(nodeId)) st.expanded.delete(nodeId); else st.expanded.add(nodeId);
+    renderAclTree(name, { listOnly: true });
+  }
+  function aclTreeToggleProvider(name, nodeId, checked) {
+    const st = ensureAclTreeState(name);
+    const node = st.nodes.find(n => n.id === nodeId);
+    if (!node) return;
+    if (!node.models.length) {
+      if (checked) st.selectedEmptyProviders.add(node.id); else st.selectedEmptyProviders.delete(node.id);
+    } else if (checked) {
+      node.models.forEach(m => st.selectedModels.add(m.id));
+    } else {
+      node.models.forEach(m => st.selectedModels.delete(m.id));
+    }
+    renderAclTree(name, { listOnly: true });
+  }
+  function aclTreeToggleModel(name, modelId, checked) {
+    const st = ensureAclTreeState(name);
+    if (checked) st.selectedModels.add(modelId); else st.selectedModels.delete(modelId);
+    renderAclTree(name, { listOnly: true });
+  }
+  function aclTreeRemoveChip(name, kind, id, ev) {
+    if (ev) ev.stopPropagation();
+    if (kind === "provider") aclTreeToggleProvider(name, id, false);
+    else aclTreeToggleModel(name, id, false);
+  }
+  function aclTreeSearch(name, q) {
+    ensureAclTreeState(name).query = q;
+    renderAclTree(name, { listOnly: true, refocusSearch: true });
+  }
+  function aclTreeBulk(name, selectAll) {
+    const st = ensureAclTreeState(name);
+    const q = String(st.query || "").toLowerCase().trim();
+    for (const node of st.nodes) {
+      const provMatch = !q || node.label.toLowerCase().includes(q);
+      const matchedModels = provMatch ? node.models : node.models.filter(m => m.label.toLowerCase().includes(q));
+      if (!provMatch && !matchedModels.length) continue;
+      if (!node.models.length) {
+        if (selectAll) st.selectedEmptyProviders.add(node.id); else st.selectedEmptyProviders.delete(node.id);
+      } else {
+        matchedModels.forEach(m => { if (selectAll) st.selectedModels.add(m.id); else st.selectedModels.delete(m.id); });
+      }
+    }
+    renderAclTree(name, { listOnly: true });
+  }
+  function aclTreePayload(name) {
+    const st = ensureAclTreeState(name);
+    const fullProviders = [];
+    const partialProviders = [];
+    for (const node of st.nodes) {
+      const ns = _aclTreeNodeState(st, node);
+      if (ns.checked) fullProviders.push(node.id);
+      else if (ns.indeterminate) partialProviders.push(node.id);
+    }
+    if (!fullProviders.length && !partialProviders.length) {
+      return { allowedProviders: null, allowedModels: null };
+    }
+    if (!partialProviders.length) {
+      return { allowedProviders: fullProviders, allowedModels: null };
+    }
+    return {
+      allowedProviders: fullProviders.concat(partialProviders),
+      allowedModels: Array.from(st.selectedModels),
+    };
+  }
+  function renderAclTree(name, opts2) {
+    const st = ensureAclTreeState(name);
+    const trigger = document.querySelector(`.acl-picker-trigger[data-tree="${name}"]`);
+    const panel = document.querySelector(`.acl-picker-panel[data-tree="${name}"]`);
+    if (!trigger || !panel) return;
+    const prevList = panel.querySelector(".acl-picker-list");
+    const prevScroll = prevList ? prevList.scrollTop : 0;
+
+    // Trigger chips: full provider = 1 provider chip; partial provider = individual model chips.
+    const chips = [];
+    let totalSelCount = 0;
+    for (const node of st.nodes) {
+      const ns = _aclTreeNodeState(st, node);
+      if (ns.checked) {
+        totalSelCount += node.models.length || 1;
+        chips.push(`<span class="acl-chip"><span title="${_aclEsc(node.label)}">${_aclEsc(node.label)}</span><button type="button" aria-label="Remove ${_aclEsc(node.label)}" data-kind="provider" data-id="${_aclEsc(node.id)}" onclick="aclTreeRemoveChip('${name}','provider',this.getAttribute('data-id'),event)">×</button></span>`);
+      } else if (ns.indeterminate) {
+        for (const m of node.models) {
+          if (!st.selectedModels.has(m.id)) continue;
+          totalSelCount++;
+          chips.push(`<span class="acl-chip"><span title="${_aclEsc(node.label + ' / ' + m.label)}">${_aclEsc(m.label)}</span><button type="button" aria-label="Remove ${_aclEsc(m.label)}" data-kind="model" data-id="${_aclEsc(m.id)}" onclick="aclTreeRemoveChip('${name}','model',this.getAttribute('data-id'),event)">×</button></span>`);
+        }
+      }
+    }
+    trigger.innerHTML = chips.join("") + (chips.length ? "" : `<span class="acl-picker-placeholder">${_aclEsc(trigger.dataset.placeholder || "All providers & models allowed")}</span>`) + `<span class="acl-picker-caret">▾</span>`;
+    trigger.classList.toggle("open", !!st.open);
+    panel.classList.toggle("open", !!st.open);
+
+    const q = String(st.query || "").toLowerCase().trim();
+    let listHtml = "";
+    let visibleProviders = 0;
+    if (st.loading && !st.nodes.length) {
+      listHtml = `<div class="acl-picker-empty">Loading providers &amp; models…</div>`;
+    } else {
+      for (const node of st.nodes) {
+        const provMatch = !q || node.label.toLowerCase().includes(q);
+        const matchedModels = provMatch ? node.models : node.models.filter(m => m.label.toLowerCase().includes(q));
+        if (!provMatch && !matchedModels.length) continue;
+        visibleProviders++;
+        const ns = _aclTreeNodeState(st, node);
+        const hasChildren = matchedModels.length > 0;
+        const isExpanded = hasChildren && (st.expanded.has(node.id) || (!!q && !provMatch));
+        const badgeText = node.models.length
+          ? (ns.selCount > 0 ? `${ns.selCount} / ${node.models.length}` : `${node.models.length} model${node.models.length === 1 ? "" : "s"}`)
+          : "0 models";
+        listHtml += `<div class="acl-tree-node">
+          <div class="acl-tree-parent${(ns.checked || ns.indeterminate) ? " selected" : ""}">
+            <button type="button" class="acl-tree-expand${isExpanded ? " open" : ""}${hasChildren ? "" : " leaf"}" data-node-id="${_aclEsc(node.id)}" aria-label="Toggle ${_aclEsc(node.label)}" onclick="aclTreeToggleExpand('${name}', this.getAttribute('data-node-id'), event)">
+              <span class="msym">chevron_right</span>
+            </button>
+            <input type="checkbox" class="acl-tree-parent-cb" data-node-id="${_aclEsc(node.id)}" ${ns.checked ? "checked" : ""}>
+            <span class="acl-tree-parent-name" data-node-id="${_aclEsc(node.id)}" title="${_aclEsc(node.label)}" onclick="${hasChildren ? `aclTreeToggleExpand('${name}', this.getAttribute('data-node-id'), event)` : ""}">${_aclEsc(node.label)}</span>
+            <span class="acl-tree-badge${(ns.selCount > 0) ? " has-sel" : ""}">${_aclEsc(badgeText)}</span>
+          </div>`;
+        if (isExpanded) {
+          listHtml += `<div class="acl-tree-children">` + matchedModels.map(m => {
+            const isSel = st.selectedModels.has(m.id);
+            return `<label class="acl-picker-option${isSel ? " selected" : ""}"><input type="checkbox" class="acl-tree-model-cb" data-model-id="${_aclEsc(m.id)}" ${isSel ? "checked" : ""}><span class="opt-label" title="${_aclEsc(m.label)}">${_aclEsc(m.label)}</span></label>`;
+          }).join("") + `</div>`;
+        }
+        listHtml += `</div>`;
+      }
+      if (!listHtml) listHtml = `<div class="acl-picker-empty">${st.nodes.length ? "No matches" : "No providers available"}</div>`;
+    }
+
+    const countText = totalSelCount ? `${totalSelCount} selected` : `${visibleProviders} provider${visibleProviders === 1 ? "" : "s"}`;
+    const listOnly = opts2 && opts2.listOnly && prevList;
+    if (listOnly) {
+      prevList.innerHTML = listHtml;
+      const countEl = panel.querySelector(".acl-picker-count");
+      if (countEl) countEl.textContent = countText;
+    } else {
+      panel.innerHTML = `
+      <div class="acl-picker-search-wrap">
+        <span class="msym">search</span>
+        <input class="acl-picker-search" data-tree="${_aclEsc(name)}" type="text" placeholder="Search provider or model…" value="${_aclEsc(st.query || "")}" oninput="aclTreeSearch('${name}', this.value)">
+      </div>
+      <div class="acl-picker-actions">
+        <button type="button" class="btn btn-sm" onclick="aclTreeBulk('${name}', true)">Select all</button>
+        <button type="button" class="btn btn-sm" onclick="aclTreeBulk('${name}', false)">Clear</button>
+        <span class="acl-picker-count">${_aclEsc(countText)}</span>
+        <button type="button" class="btn btn-sm" onclick="toggleAclTree('${name}', false)">Done</button>
+      </div>
+      <div class="acl-picker-list">${listHtml}</div>`;
+    }
+
+    const nextList = panel.querySelector(".acl-picker-list");
+    if (nextList) {
+      if (prevScroll > 0) nextList.scrollTop = prevScroll;
+      nextList.querySelectorAll(".acl-tree-parent-cb").forEach(cb => {
+        const nodeId = cb.getAttribute("data-node-id");
+        const node = st.nodes.find(n => n.id === nodeId);
+        if (node) cb.indeterminate = _aclTreeNodeState(st, node).indeterminate;
+        cb.addEventListener("change", () => aclTreeToggleProvider(name, nodeId, cb.checked));
+      });
+      nextList.querySelectorAll(".acl-tree-model-cb").forEach(cb => {
+        const modelId = cb.getAttribute("data-model-id");
+        cb.addEventListener("change", () => aclTreeToggleModel(name, modelId, cb.checked));
+      });
+    }
+    if (opts2 && opts2.refocusSearch) {
+      const inp = panel.querySelector(".acl-picker-search");
+      if (inp) { inp.focus(); const end = inp.value.length; inp.setSelectionRange(end, end); }
+    }
+    updateKeyPolicyBadges();
+  }
+  async function initAclTree(name, presetProviders, presetModels) {
+    const st = ensureAclTreeState(name);
+    st.query = "";
+    st.selectedModels = new Set();
+    st.selectedEmptyProviders = new Set();
+    st.expanded = new Set();
+    st.loading = true;
+    renderAclTree(name);
+    st.nodes = await loadAclTreeNodes();
+    st.loading = false;
+
+    const pModels = Array.isArray(presetModels) ? presetModels.map(v => String(v).trim()).filter(Boolean) : [];
+    const pProvs = Array.isArray(presetProviders) ? presetProviders.map(v => String(v).trim().toLowerCase()).filter(Boolean) : [];
+    if (pModels.length) {
+      const modelMap = new Map();
+      st.nodes.forEach(n => n.models.forEach(m => modelMap.set(m.id.toLowerCase(), m.id)));
+      pModels.forEach(v => st.selectedModels.add(modelMap.get(v.toLowerCase()) || v));
+      st.nodes.forEach(n => {
+        if (_aclTreeNodeState(st, n).indeterminate) st.expanded.add(n.id);
+      });
+    } else if (pProvs.length) {
+      const provSet = new Set(pProvs);
+      for (const node of st.nodes) {
+        const matches = provSet.has(node.id.toLowerCase()) || Array.from(node.keys).some(k => provSet.has(k));
+        if (!matches) continue;
+        if (node.models.length) node.models.forEach(m => st.selectedModels.add(m.id));
+        else st.selectedEmptyProviders.add(node.id);
+      }
+    }
+    renderAclTree(name);
+  }
+  async function loadAclPickerOptions(name) {
+    const st = ensureAclPickerState(name);
+    if (name === "key-acl-combos" || name === "k-allowed-combos") st.options = await aclComboOptions();
+    else if (name === "key-acl-kinds" || name === "k-allowed-kinds") st.options = ACL_KIND_OPTIONS.slice();
+    else st.options = [];
+    if (name === "key-acl-kinds" || name === "k-allowed-kinds") { const valid = new Set(st.options.map(o => o.value)); for (const v of Array.from(st.selected)) if (!valid.has(v)) st.selected.delete(v); }
+    return st.options;
+  }
+  function _aclPickerListHtml(name, st, opts, filtered) {
+    const groups = new Map();
+    filtered.forEach(o => { const g = o.group || ""; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(o); });
+    if (!filtered.length) return `<div class="acl-picker-empty">${opts.length ? "No matches" : "No options available"}</div>`;
+    let html = "";
+    for (const [g, items] of groups.entries()) {
+      if (g) html += `<div class="acl-picker-group">${_aclEsc(g)}</div>`;
+      html += items.map(o => {
+        const isSel = st.selected.has(o.value);
+        const checked = isSel ? "checked" : "";
+        return `<label class="acl-picker-option${isSel ? " selected" : ""}"><input type="checkbox" ${checked} data-picker="${_aclEsc(name)}" value="${_aclEsc(o.value)}"><span class="opt-label" title="${_aclEsc(o.label)}">${_aclEsc(o.label)}</span>${o.meta ? `<span class="opt-meta">${_aclEsc(o.meta)}</span>` : ""}</label>`;
+      }).join("");
+    }
+    return html;
+  }
+  function _aclBindPickerList(name) {
+    const panel = document.querySelector(`.acl-picker-panel[data-picker="${name}"]`);
+    if (!panel) return;
+    panel.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.addEventListener("change", () => {
+        const st = ensureAclPickerState(name);
+        if (cb.checked) st.selected.add(cb.value); else st.selected.delete(cb.value);
+        renderAclPicker(name, { listOnly: true });
+      });
+    });
+  }
+  function renderAclPicker(name, opts2) {
+    const st = ensureAclPickerState(name);
+    const trigger = document.querySelector(`.acl-picker-trigger[data-picker="${name}"]`);
+    const panel = document.querySelector(`.acl-picker-panel[data-picker="${name}"]`);
+    if (!trigger || !panel) return;
+    const prevList = panel.querySelector(".acl-picker-list");
+    const prevScroll = prevList ? prevList.scrollTop : 0;
+    const q = String(st.query || "").toLowerCase().trim();
+    const opts = st.options || [];
+    const filtered = q ? opts.filter(o => (o.label+" "+(o.meta||"")+" "+(o.group||"")).toLowerCase().includes(q)) : opts;
+    const selected = Array.from(st.selected);
+    const chips = selected.map(v => {
+      const opt = opts.find(o => o.value === v);
+      const label = opt ? (opt.label || v) : v;
+      return `<span class="acl-chip"><span title="${_aclEsc(label)}">${_aclEsc(label)}</span><button type="button" aria-label="Remove ${_aclEsc(label)}" data-v="${_aclEsc(v)}" onclick="aclPickerRemove('${name}', this.getAttribute('data-v'), event)">×</button></span>`;
+    }).join("");
+    trigger.innerHTML = chips + (selected.length ? "" : `<span class="acl-picker-placeholder">${_aclEsc(trigger.dataset.placeholder || "No restrictions (all allowed)")}</span>`) + `<span class="acl-picker-caret">▾</span>`;
+    trigger.classList.toggle("open", !!st.open);
+    panel.classList.toggle("open", !!st.open);
+
+    const listHtml = _aclPickerListHtml(name, st, opts, filtered);
+    const countText = selected.length ? `${selected.length} selected · ${filtered.length} shown` : `${filtered.length} available`;
+    const listOnly = opts2 && opts2.listOnly && prevList;
+    if (listOnly) {
+      prevList.innerHTML = listHtml;
+      const countEl = panel.querySelector(".acl-picker-count");
+      if (countEl) countEl.textContent = countText;
+    } else {
+      panel.innerHTML = `
+      <div class="acl-picker-search-wrap">
+        <span class="msym">search</span>
+        <input class="acl-picker-search" data-picker="${_aclEsc(name)}" type="text" placeholder="Search…" value="${_aclEsc(st.query || "")}" oninput="aclPickerSearch('${name}', this.value)">
+      </div>
+      <div class="acl-picker-actions">
+        <button type="button" class="btn btn-sm" onclick="aclPickerBulk('${name}', true)">Select all</button>
+        <button type="button" class="btn btn-sm" onclick="aclPickerBulk('${name}', false)">Clear</button>
+        <span class="acl-picker-count">${_aclEsc(countText)}</span>
+        <button type="button" class="btn btn-sm" onclick="toggleAclPicker('${name}', false)">Done</button>
+      </div>
+      <div class="acl-picker-list">${listHtml}</div>`;
+    }
+    const nextList = panel.querySelector(".acl-picker-list");
+    if (nextList && prevScroll > 0) nextList.scrollTop = prevScroll;
+    _aclBindPickerList(name);
+    if (opts2 && opts2.refocusSearch) {
+      const inp = panel.querySelector(".acl-picker-search");
+      if (inp) { inp.focus(); const end = inp.value.length; inp.setSelectionRange(end, end); }
+    }
+    updateKeyPolicyBadges();
+  }
+  function switchKeyPolicyTab(group, tab) {
+    closeAllAclPickers();
+    document.querySelectorAll(`.key-policy-tab[data-tab-group="${group}"]`).forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.tab === tab);
+    });
+    document.querySelectorAll(`.key-policy-pane[data-tab-group="${group}"]`).forEach(pane => {
+      pane.classList.toggle("active", pane.dataset.pane === tab);
+    });
+  }
+  const keyExpiryPresetState = { create: "never", edit: "never" };
+  function _toLocalDatetimeInput(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    const pad = n => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+  function _keyLimitIds(group) {
+    return group === "create"
+      ? { exp: "k-expires-at", hint: "k-expires-hint", rpm: "k-max-rpm", rpd: "k-max-rpd" }
+      : { exp: "key-acl-expires-at", hint: "key-acl-expires-hint", rpm: "key-acl-max-rpm", rpd: "key-acl-max-rpd" };
+  }
+  function _presetToISO(preset) {
+    const now = Date.now();
+    if (preset === "24h") return new Date(now + 24 * 3600 * 1000).toISOString();
+    if (preset === "7d") return new Date(now + 7 * 24 * 3600 * 1000).toISOString();
+    if (preset === "30d") return new Date(now + 30 * 24 * 3600 * 1000).toISOString();
+    if (preset === "90d") return new Date(now + 90 * 24 * 3600 * 1000).toISOString();
+    return null;
+  }
+  function selectKeyExpiryPreset(group, preset) {
+    keyExpiryPresetState[group] = preset;
+    document.querySelectorAll(`.key-exp-presets[data-exp-group="${group}"] .key-exp-pill`).forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.expPreset === preset);
+    });
+    const ids = _keyLimitIds(group);
+    const inp = document.getElementById(ids.exp);
+    const hint = document.getElementById(ids.hint);
+    if (inp) {
+      if (preset === "custom") {
+        inp.style.display = "";
+        if (!inp.value) inp.value = _toLocalDatetimeInput(new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString());
+      } else {
+        inp.style.display = "none";
+        if (preset === "never") inp.value = "";
+        else inp.value = _toLocalDatetimeInput(_presetToISO(preset));
+      }
+    }
+    if (hint) {
+      if (preset === "never") hint.textContent = "Never expires.";
+      else if (preset === "custom") hint.textContent = inp && inp.value ? `Expires on ${inp.value.replace("T", " ")} (local time).` : "Pick a custom expiration date and time.";
+      else {
+        const iso = _presetToISO(preset);
+        hint.textContent = iso ? `Expires on ${_toLocalDatetimeInput(iso).replace("T", " ")} (local time).` : "Never expires.";
+      }
+    }
+    updateKeyPolicyBadges();
+  }
+  function onKeyExpiryInput(group) {
+    const ids = _keyLimitIds(group);
+    const inp = document.getElementById(ids.exp);
+    const hint = document.getElementById(ids.hint);
+    if (hint) {
+      hint.textContent = inp && inp.value ? `Expires on ${inp.value.replace("T", " ")} (local time).` : "Pick a custom expiration date and time.";
+    }
+    updateKeyPolicyBadges();
+  }
+  function setKeyLimitsForm(group, expiresAt, maxRpm, maxRpd) {
+    const ids = _keyLimitIds(group);
+    const rpmEl = document.getElementById(ids.rpm);
+    const rpdEl = document.getElementById(ids.rpd);
+    const inp = document.getElementById(ids.exp);
+    if (rpmEl) rpmEl.value = (maxRpm && Number(maxRpm) > 0) ? String(maxRpm) : "";
+    if (rpdEl) rpdEl.value = (maxRpd && Number(maxRpd) > 0) ? String(maxRpd) : "";
+    if (expiresAt) {
+      if (inp) inp.value = _toLocalDatetimeInput(expiresAt);
+      selectKeyExpiryPreset(group, "custom");
+    } else {
+      selectKeyExpiryPreset(group, "never");
+    }
+  }
+  function readKeyLimitsForm(group) {
+    const ids = _keyLimitIds(group);
+    const preset = keyExpiryPresetState[group] || "never";
+    let expiresAt = null;
+    if (preset === "custom") {
+      const inp = document.getElementById(ids.exp);
+      if (inp && inp.value) {
+        const d = new Date(inp.value);
+        if (!isNaN(d.getTime())) expiresAt = d.toISOString();
+      }
+    } else if (preset !== "never") {
+      expiresAt = _presetToISO(preset);
+    }
+    const parsePosInt = (id) => {
+      const el = document.getElementById(id);
+      if (!el || !String(el.value).trim()) return null;
+      const n = parseInt(el.value, 10);
+      return Number.isFinite(n) && n > 0 ? n : null;
+    };
+    return {
+      expiresAt,
+      maxRpm: parsePosInt(ids.rpm),
+      maxRpd: parsePosInt(ids.rpd),
+    };
+  }
+  function updateKeyPolicyBadges() {
+    const paint = (treeName, comboName, kindName, prefix, summaryId) => {
+      const { allowedProviders, allowedModels } = aclTreePayload(treeName);
+      const combos = aclPickerValues(comboName);
+      const kinds = aclPickerValues(kindName);
+      const limits = readKeyLimitsForm(prefix);
+      const modelCount = allowedModels ? allowedModels.length : (allowedProviders ? allowedProviders.length : 0);
+      const limitCount = (limits.expiresAt ? 1 : 0) + (limits.maxRpm ? 1 : 0) + (limits.maxRpd ? 1 : 0);
+      const setBadge = (id, count) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.style.display = count > 0 ? "" : "none";
+        if (count > 0) el.textContent = String(count);
+      };
+      setBadge(`badge-${prefix}-models`, modelCount);
+      setBadge(`badge-${prefix}-combos`, combos.length);
+      setBadge(`badge-${prefix}-kinds`, kinds.length);
+      setBadge(`badge-${prefix}-limits`, limitCount);
+
+      const sumEl = document.getElementById(summaryId);
+      if (!sumEl) return;
+      const parts = [];
+      if (allowedModels && allowedModels.length) parts.push(`${allowedModels.length} model${allowedModels.length === 1 ? "" : "s"}`);
+      else if (allowedProviders && allowedProviders.length) parts.push(`${allowedProviders.length} provider${allowedProviders.length === 1 ? "" : "s"}`);
+      if (combos.length) parts.push(`${combos.length} combo${combos.length === 1 ? "" : "s"}`);
+      if (kinds.length) parts.push(`${kinds.length} kind${kinds.length === 1 ? "" : "s"}`);
+      if (limits.maxRpm) parts.push(`${limits.maxRpm} RPM`);
+      if (limits.maxRpd) parts.push(`${limits.maxRpd}/day`);
+      if (limits.expiresAt) parts.push(`Exp ${limits.expiresAt.substring(0, 10)}`);
+      sumEl.innerHTML = parts.length
+        ? `Restricted: <strong>${_aclEsc(parts.join(" · "))}</strong>`
+        : "Full access (unrestricted)";
+    };
+    paint("k-access", "k-allowed-combos", "k-allowed-kinds", "create", "create-key-policy-summary");
+    paint("key-acl-access", "key-acl-combos", "key-acl-kinds", "edit", "edit-key-policy-summary");
+  }
+  let lastCreatedApiKey = "";
+  function openKeyCreatedModal(data) {
+    lastCreatedApiKey = String((data && data.key) || "");
+    const nameEl = document.getElementById("key-created-name");
+    const valEl = document.getElementById("key-created-value");
+    const aclEl = document.getElementById("key-created-acl");
+    const copyBtn = document.getElementById("key-created-copy-btn");
+    if (nameEl) nameEl.textContent = `Key: ${(data && data.name) || "Unnamed"}`;
+    if (valEl) valEl.textContent = lastCreatedApiKey;
+    if (aclEl) aclEl.innerHTML = `<span style="color:var(--muted);">Access:</span> ${keyAclSummary(data || {})}`;
+    if (copyBtn) copyBtn.innerHTML = `<span class="msym" style="font-size:15px;">content_copy</span> Copy`;
+    document.getElementById("key-created-modal").classList.add("active");
+  }
+  function copyCreatedKey() {
+    if (!lastCreatedApiKey) return;
+    copyText(lastCreatedApiKey, null);
+    const copyBtn = document.getElementById("key-created-copy-btn");
+    if (copyBtn) {
+      copyBtn.innerHTML = `<span class="msym" style="font-size:15px;">check</span> Copied!`;
+      setTimeout(() => {
+        copyBtn.innerHTML = `<span class="msym" style="font-size:15px;">content_copy</span> Copy`;
+      }, 1800);
+    }
+    toast("API key copied to clipboard.");
+  }
+  function aclPickerSearch(name, q) { ensureAclPickerState(name).query = q; renderAclPicker(name, { listOnly: true, refocusSearch: true }); }
+  function aclPickerBulk(name, selectAll) {
+    const st = ensureAclPickerState(name);
+    const q = String(st.query || "").toLowerCase().trim();
+    const filtered = q ? st.options.filter(o => (o.label+" "+(o.meta||"")+" "+(o.group||"")).toLowerCase().includes(q)) : st.options;
+    if (selectAll) filtered.forEach(o => st.selected.add(o.value)); else filtered.forEach(o => st.selected.delete(o.value));
+    renderAclPicker(name, { listOnly: true });
+  }
+  async function initAclPickers(names, preset) {
+    for (const name of names) {
+      ensureAclPickerState(name);
+      setAclPickerValues(name, (preset && preset[name]) || []);
+      await loadAclPickerOptions(name);
+      renderAclPicker(name);
+    }
+  }
+
   function openAddKeyModal() {
-    document.getElementById("k-name").value = "";
+    const nameInput = document.getElementById("k-name");
+    if (nameInput) nameInput.value = "";
+    switchKeyPolicyTab("create-key", "models");
+    clearAclPicker("k-allowed-combos");
+    clearAclPicker("k-allowed-kinds");
+    setKeyLimitsForm("create", null, null, null);
     document.getElementById("key-modal").classList.add("active");
+    if (nameInput) nameInput.focus();
+    Promise.all([
+      initAclTree("k-access", null, null),
+      initAclPickers(["k-allowed-combos", "k-allowed-kinds"], {}),
+    ]).catch(e => { console.error(e); toast("Failed to load access options: " + e.message, true); });
   }
 
   async function saveKey() {
     const name = document.getElementById("k-name").value.trim();
+    const { allowedProviders, allowedModels } = aclTreePayload("k-access");
+    const allowedCombos = aclPickerPayload("k-allowed-combos");
+    const allowedKinds = aclPickerPayload("k-allowed-kinds");
+    const limits = readKeyLimitsForm("create");
+    const payload = { name };
+    if (allowedModels) payload.allowedModels = allowedModels;
+    if (allowedProviders) payload.allowedProviders = allowedProviders;
+    if (allowedCombos) payload.allowedCombos = allowedCombos;
+    if (allowedKinds) payload.allowedKinds = allowedKinds;
+    if (limits.expiresAt) payload.expiresAt = limits.expiresAt;
+    if (limits.maxRpm) payload.maxRpm = limits.maxRpm;
+    if (limits.maxRpd) payload.maxRpd = limits.maxRpd;
     try {
       const res = await api("/api/dashboard/keys", {
         method: "POST",
-        body: JSON.stringify({ name })
+        body: JSON.stringify(payload)
       });
       if (!res.ok) throw new Error(await res.text());
       const data = await res.json();
-      appAlert("API Key generated successfully:\n\n" + data.key, { title: "Key generated" });
       closeModal("key-modal");
+      openKeyCreatedModal(data);
       loadKeys();
     } catch(e) {
       toast("Failed to generate key: " + e.message, true);
@@ -13516,6 +14843,51 @@ if (input) input.placeholder = "http://127.0.0.1:20128/auth-callback?code=…&st
       await api(`/api/dashboard/keys/${id}`, { method: "DELETE" });
       loadKeys();
     } catch(e) { toast(e.message, true); }
+  }
+
+  function openEditKeyAclModal(id) {
+    const k = allKeysById.get(id);
+    if (!k) return;
+    document.getElementById("key-acl-id").value = id;
+    document.getElementById("key-acl-target").textContent = `Key: ${k.name || "Unnamed"}`;
+    switchKeyPolicyTab("edit-key", "models");
+    setKeyLimitsForm("edit", k.expiresAt || null, k.maxRpm || null, k.maxRpd || null);
+    document.getElementById("key-acl-modal").classList.add("active");
+    Promise.all([
+      initAclTree("key-acl-access", k.allowedProviders || [], k.allowedModels || []),
+      initAclPickers(["key-acl-combos","key-acl-kinds"], {
+        "key-acl-combos": k.allowedCombos || [],
+        "key-acl-kinds": k.allowedKinds || [],
+      }),
+    ]).catch(e => { console.error(e); toast("Failed to load ACL options: " + e.message, true); });
+  }
+
+  async function saveKeyAcl() {
+    const id = document.getElementById("key-acl-id").value;
+    if (!id) return;
+    const { allowedProviders, allowedModels } = aclTreePayload("key-acl-access");
+    const limits = readKeyLimitsForm("edit");
+    const payload = {
+      allowedModels,
+      allowedProviders,
+      allowedCombos: aclPickerPayload("key-acl-combos"),
+      allowedKinds: aclPickerPayload("key-acl-kinds"),
+      expiresAt: limits.expiresAt,
+      maxRpm: limits.maxRpm,
+      maxRpd: limits.maxRpd,
+    };
+    try {
+      const res = await api(`/api/dashboard/keys/${id}/acl`, {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      closeModal("key-acl-modal");
+      toast("Key access updated.");
+      loadKeys();
+    } catch(e) {
+      toast("Failed to update key access: " + e.message, true);
+    }
   }
 
   async function loadSettings() {

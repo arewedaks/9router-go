@@ -682,7 +682,7 @@ func (r *Repo) DeleteCombo(id string) error {
 
 // GetAllApiKeys retrieves all API keys.
 func (r *Repo) GetAllApiKeys() ([]*models.APIKey, error) {
-	query := `SELECT id, key, name, machineId, isActive, createdAt, allowedProviders, allowedCombos, allowedKinds FROM apiKeys ORDER BY createdAt DESC`
+	query := `SELECT id, key, name, machineId, isActive, createdAt, allowedProviders, allowedCombos, allowedKinds, allowedModels, expiresAt, maxRpm, maxRpd FROM apiKeys ORDER BY createdAt DESC`
 	rows, err := r.db.Query(query)
 	if err != nil {
 		return nil, fmt.Errorf("query api keys: %w", err)
@@ -692,18 +692,92 @@ func (r *Repo) GetAllApiKeys() ([]*models.APIKey, error) {
 	var keys []*models.APIKey
 	for rows.Next() {
 		var k models.APIKey
-		var allowedProviders, allowedCombos, allowedKinds sql.NullString
+		var allowedProviders, allowedCombos, allowedKinds, allowedModels sql.NullString
+		var expiresAt sql.NullString
+		var maxRpm, maxRpd sql.NullInt64
 		err := rows.Scan(&k.ID, &k.Key, &k.Name, &k.MachineID, &k.IsActive, &k.CreatedAt,
-			&allowedProviders, &allowedCombos, &allowedKinds)
+			&allowedProviders, &allowedCombos, &allowedKinds, &allowedModels, &expiresAt, &maxRpm, &maxRpd)
 		if err != nil {
 			return nil, fmt.Errorf("scan api key: %w", err)
 		}
 		k.AllowedProviders = decodeACLList(allowedProviders)
 		k.AllowedCombos = decodeACLList(allowedCombos)
 		k.AllowedKinds = decodeACLList(allowedKinds)
+		k.AllowedModels = decodeACLList(allowedModels)
+		if expiresAt.Valid && expiresAt.String != "" {
+			v := expiresAt.String
+			k.ExpiresAt = &v
+		}
+		if maxRpm.Valid && maxRpm.Int64 > 0 {
+			v := int(maxRpm.Int64)
+			k.MaxRpm = &v
+		}
+		if maxRpd.Valid && maxRpd.Int64 > 0 {
+			v := int(maxRpd.Int64)
+			k.MaxRpd = &v
+		}
 		keys = append(keys, &k)
 	}
 	return keys, rows.Err()
+}
+
+// GetApiKeyByID retrieves an API key by its ID.
+func (r *Repo) GetApiKeyByID(id string) (*models.APIKey, error) {
+	query := `SELECT id, key, name, machineId, isActive, createdAt, allowedProviders, allowedCombos, allowedKinds, allowedModels, expiresAt, maxRpm, maxRpd FROM apiKeys WHERE id = ?`
+	row := r.db.QueryRow(query, id)
+	var k models.APIKey
+	var allowedProviders, allowedCombos, allowedKinds, allowedModels sql.NullString
+	var expiresAt sql.NullString
+	var maxRpm, maxRpd sql.NullInt64
+	err := row.Scan(&k.ID, &k.Key, &k.Name, &k.MachineID, &k.IsActive, &k.CreatedAt, &allowedProviders, &allowedCombos, &allowedKinds, &allowedModels, &expiresAt, &maxRpm, &maxRpd)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("get api key by id: %w", err)
+	}
+	k.AllowedProviders = decodeACLList(allowedProviders)
+	k.AllowedCombos = decodeACLList(allowedCombos)
+	k.AllowedKinds = decodeACLList(allowedKinds)
+	k.AllowedModels = decodeACLList(allowedModels)
+	if expiresAt.Valid && expiresAt.String != "" {
+		v := expiresAt.String
+		k.ExpiresAt = &v
+	}
+	if maxRpm.Valid && maxRpm.Int64 > 0 {
+		v := int(maxRpm.Int64)
+		k.MaxRpm = &v
+	}
+	if maxRpd.Valid && maxRpd.Int64 > 0 {
+		v := int(maxRpd.Int64)
+		k.MaxRpd = &v
+	}
+	return &k, nil
+}
+
+// UpdateApiKeyLimits sets the optional expiration timestamp and per-key request
+// rate limits (RPM / RPD). Nil or <= 0 clears the corresponding limit.
+func (r *Repo) UpdateApiKeyLimits(id string, expiresAt *string, maxRpm, maxRpd *int) error {
+	var expVal any
+	if expiresAt != nil && *expiresAt != "" {
+		expVal = *expiresAt
+	}
+	var rpmVal any
+	if maxRpm != nil && *maxRpm > 0 {
+		rpmVal = *maxRpm
+	}
+	var rpdVal any
+	if maxRpd != nil && *maxRpd > 0 {
+		rpdVal = *maxRpd
+	}
+	_, err := r.db.Exec(
+		"UPDATE apiKeys SET expiresAt = ?, maxRpm = ?, maxRpd = ? WHERE id = ?",
+		expVal, rpmVal, rpdVal, id,
+	)
+	if err != nil {
+		return fmt.Errorf("update api key limits: %w", err)
+	}
+	return nil
 }
 
 // UpdateApiKeyACL replaces a key's access lists.
@@ -711,7 +785,7 @@ func (r *Repo) GetAllApiKeys() ([]*models.APIKey, error) {
 // A nil slice clears the restriction (stored NULL = everything allowed); an
 // empty non-nil slice stores `[]` (nothing allowed). The caller passes nil for
 // any list it does not want to change.
-func (r *Repo) UpdateApiKeyACL(id string, providers, combos, kinds []string) error {
+func (r *Repo) UpdateApiKeyACL(id string, providers, combos, kinds, models []string) error {
 	encode := func(v []string) any {
 		if v == nil {
 			return nil
@@ -725,8 +799,8 @@ func (r *Repo) UpdateApiKeyACL(id string, providers, combos, kinds []string) err
 		return string(b)
 	}
 	_, err := r.db.Exec(
-		"UPDATE apiKeys SET allowedProviders = ?, allowedCombos = ?, allowedKinds = ? WHERE id = ?",
-		encode(providers), encode(combos), encode(kinds), id,
+		"UPDATE apiKeys SET allowedProviders = ?, allowedCombos = ?, allowedKinds = ?, allowedModels = ? WHERE id = ?",
+		encode(providers), encode(combos), encode(kinds), encode(models), id,
 	)
 	if err != nil {
 		return fmt.Errorf("update api key acl: %w", err)
