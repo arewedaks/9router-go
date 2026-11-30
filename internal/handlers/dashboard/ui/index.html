@@ -405,33 +405,46 @@
        warning, not an available update: colour it so it is not mistaken for one. */
     .update-pill.is-untrusted { background: rgba(210,153,34,0.12); border-color: #d29922; color: #d29922; }
     .update-pill.is-untrusted .update-dot { background: #d29922; animation: none; }
-    .update-notes {
-      max-height: 220px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
-      background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 10px 12px; font-size: 0.82rem; line-height: 1.5; color: var(--muted); margin: 10px 0;
+    .update-section-label {
+      font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+      color: var(--muted); margin: 14px 0 6px; display: flex; align-items: center; gap: 6px;
     }
-    .update-progress-wrap { margin: 12px 0 14px; display: none; }
+    .update-notes {
+      max-height: 200px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
+      background: var(--code-bg); border: 1px solid var(--glass-border); border-radius: 10px;
+      padding: 12px 14px; font-size: 0.82rem; line-height: 1.55; color: var(--text); margin: 0 0 14px;
+    }
+    .update-notes:empty { display: none; }
+    .update-progress-wrap {
+      margin: 12px 0 14px; padding: 12px 14px; border-radius: 10px;
+      background: var(--code-bg); border: 1px solid var(--glass-border); display: none;
+    }
     .update-progress-wrap.active { display: block; }
-    .update-progress-track { height: 8px; background: rgba(255,255,255,0.08); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
-    .update-progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--primary), #3fb950); transition: width 280ms ease; }
+    .update-progress-track { height: 7px; background: rgba(255,255,255,0.08); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+    .update-progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--primary), #3fb950); border-radius: 999px; transition: width 280ms ease; }
     .update-progress-bar.indeterminate { width: 35%; animation: update-indeterminate 1.2s ease-in-out infinite; }
     @keyframes update-indeterminate { 0% { transform: translateX(-120%); } 100% { transform: translateX(320%); } }
-    .update-progress-meta { display: flex; justify-content: space-between; gap: 12px; font-size: 0.76rem; color: var(--muted); margin-top: 6px; }
-    .update-step-list { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 0.8rem; color: var(--muted); }
-    .update-step-list li { display: flex; align-items: center; gap: 8px; }
-    .update-step-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); flex: 0 0 8px; }
+    .update-progress-meta { display: flex; justify-content: space-between; gap: 12px; font-size: 0.76rem; color: var(--muted); margin-top: 7px; }
+    .update-step-list { margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid var(--border); list-style: none; display: grid; gap: 7px; font-size: 0.8rem; color: var(--muted); }
+    .update-step-list li { display: flex; align-items: center; gap: 9px; transition: color 0.15s; }
+    .update-step-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.16); flex: 0 0 8px; transition: background-color 0.15s, box-shadow 0.15s; }
+    .update-step-list li.is-done { color: #7ee787; }
     .update-step-list li.is-done .update-step-dot { background: #3fb950; }
-    .update-step-list li.is-active .update-step-dot { background: var(--primary); box-shadow: 0 0 0 4px rgba(229,106,74,0.15); }
-    .update-step-list li.is-error .update-step-dot { background: #f85149; }
-    .update-alert { display: none; margin: 10px 0 14px; padding: 10px 12px; border-radius: var(--radius); font-size: 0.82rem; line-height: 1.45; border: 1px solid var(--border); background: rgba(255,255,255,0.03); }
+    .update-step-list li.is-active { color: #fff; font-weight: 500; }
+    .update-step-list li.is-active .update-step-dot { background: var(--primary); box-shadow: 0 0 0 4px rgba(229,106,74,0.2); }
+    .update-step-list li.is-error { color: #ff7b72; }
+    .update-step-list li.is-error .update-step-dot { background: #f85149; box-shadow: 0 0 0 4px rgba(248,81,73,0.18); }
+    .update-alert { display: none; margin: 10px 0 14px; padding: 10px 12px; border-radius: 10px; font-size: 0.8rem; line-height: 1.45; border: 1px solid var(--glass-border); background: var(--panel); color: var(--muted); }
     .update-alert.active { display: block; }
-    .update-alert.error { border-color: rgba(248,81,73,0.45); background: rgba(248,81,73,0.08); color: #f85149; }
-    .update-alert.success { border-color: rgba(63,185,80,0.45); background: rgba(63,185,80,0.08); color: #3fb950; }
-    .update-alert.info { border-color: rgba(88,166,255,0.35); background: rgba(88,166,255,0.08); color: #8b949e; }
-    .update-meta-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; margin: 10px 0; }
-    .update-meta-item { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; background: rgba(255,255,255,0.02); }
-    .update-meta-item .k { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
-    .update-meta-item .v { font-size: 0.82rem; color: var(--text); margin-top: 2px; word-break: break-word; }
+    .update-alert.error { border-color: rgba(248,81,73,0.45); background: rgba(248,81,73,0.1); color: #ff9b94; }
+    .update-alert.success { border-color: rgba(63,185,80,0.45); background: rgba(63,185,80,0.1); color: #7ee787; }
+    .update-alert.info { border-color: rgba(229,106,74,0.3); background: rgba(229,106,74,0.08); color: #f4b59c; }
+    .update-meta-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; margin: 0 0 14px; }
+    .update-meta-item { border: 1px solid var(--glass-border); border-radius: 10px; padding: 10px 12px; background: var(--glass); }
+    .update-meta-item .k { font-size: 0.68rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .update-meta-item .v { font-size: 0.86rem; font-weight: 600; color: var(--text); margin-top: 3px; word-break: break-word; font-family: ui-monospace, SFMono-Regular, monospace; }
+    .update-meta-item.is-latest { border-color: rgba(229,106,74,0.34); background: rgba(229,106,74,0.07); }
+    .update-meta-item.is-latest .v { color: #f4b59c; }
     .sidebar-nav { display: flex; flex-direction: column; gap: 2px; flex: 1; overflow-y: auto; }
     /* A faint label between groups — the list is short enough that headings
        would add noise, so only the gap plus label for the last group. */
@@ -4597,42 +4610,55 @@
 </div>
 
 <div class="modal-overlay" id="update-modal">
-  <div class="modal-box" style="max-width: 560px;">
-    <h2 style="font-size: 1.15rem; margin-bottom: 4px;" id="update-modal-title">Update available</h2>
-    <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 10px;" id="update-modal-versions"></p>
-
-    <div class="update-meta-grid" id="update-meta-grid">
-      <div class="update-meta-item"><div class="k">Current</div><div class="v" id="update-meta-current">-</div></div>
-      <div class="update-meta-item"><div class="k">Latest</div><div class="v" id="update-meta-latest">-</div></div>
-      <div class="update-meta-item"><div class="k">Last checked</div><div class="v" id="update-meta-checked">-</div></div>
-      <div class="update-meta-item"><div class="k">Status</div><div class="v" id="update-meta-status">-</div></div>
-    </div>
-
-    <div class="update-progress-wrap" id="update-progress-wrap">
-      <div class="update-progress-track"><div class="update-progress-bar" id="update-progress-bar"></div></div>
-      <div class="update-progress-meta">
-        <span id="update-progress-label">Preparing update…</span>
-        <span id="update-progress-pct">0%</span>
+  <div class="modal-box key-modal-box" style="max-width: 580px;">
+    <div class="key-modal-head">
+      <div>
+        <h2 class="key-modal-title"><span class="msym" style="font-size:20px;color:var(--primary);">system_update_alt</span> <span id="update-modal-title">Update available</span></h2>
+        <p class="key-modal-sub" id="update-modal-versions"></p>
       </div>
-      <ul class="update-step-list" id="update-step-list">
-        <li data-step="check"><span class="update-step-dot"></span><span>Checking release info</span></li>
-        <li data-step="download"><span class="update-step-dot"></span><span>Downloading & verifying binary</span></li>
-        <li data-step="apply"><span class="update-step-dot"></span><span>Applying update</span></li>
-        <li data-step="restart"><span class="update-step-dot"></span><span>Restarting server</span></li>
-        <li data-step="health"><span class="update-step-dot"></span><span>Waiting for server health</span></li>
-      </ul>
+      <button class="btn btn-sm" onclick="closeModal('update-modal')" aria-label="Close">✕</button>
     </div>
 
-    <div class="update-notes" id="update-modal-notes"></div>
-    <div class="update-alert info active" id="update-modal-warn">The server restarts to apply the update. Requests in flight may be dropped.</div>
-    <div class="form-group" id="update-pw-group">
-      <label>Confirm your dashboard password</label>
-      <input type="password" id="update-pw" placeholder="Password" autocomplete="current-password">
+    <div class="key-modal-body">
+      <div class="update-meta-grid" id="update-meta-grid">
+        <div class="update-meta-item"><div class="k">Current</div><div class="v" id="update-meta-current">-</div></div>
+        <div class="update-meta-item is-latest"><div class="k">Latest</div><div class="v" id="update-meta-latest">-</div></div>
+        <div class="update-meta-item"><div class="k">Last checked</div><div class="v" id="update-meta-checked">-</div></div>
+        <div class="update-meta-item"><div class="k">Status</div><div class="v" id="update-meta-status">-</div></div>
+      </div>
+
+      <div class="update-progress-wrap" id="update-progress-wrap">
+        <div class="update-progress-track"><div class="update-progress-bar" id="update-progress-bar"></div></div>
+        <div class="update-progress-meta">
+          <span id="update-progress-label">Preparing update…</span>
+          <span id="update-progress-pct">0%</span>
+        </div>
+        <ul class="update-step-list" id="update-step-list">
+          <li data-step="check"><span class="update-step-dot"></span><span>Checking release info</span></li>
+          <li data-step="download"><span class="update-step-dot"></span><span>Downloading &amp; verifying binary</span></li>
+          <li data-step="apply"><span class="update-step-dot"></span><span>Applying update</span></li>
+          <li data-step="restart"><span class="update-step-dot"></span><span>Restarting server</span></li>
+          <li data-step="health"><span class="update-step-dot"></span><span>Waiting for server health</span></li>
+        </ul>
+      </div>
+
+      <div class="update-section-label"><span class="msym" style="font-size:15px;color:var(--primary);">description</span> Release Notes</div>
+      <div class="update-notes" id="update-modal-notes"></div>
+      <div class="update-alert info active" id="update-modal-warn">The server restarts to apply the update. Requests in flight may be dropped.</div>
+
+      <div class="form-group" id="update-pw-group" style="margin-bottom: 0;">
+        <label for="update-pw">Confirm your dashboard password</label>
+        <input type="password" id="update-pw" placeholder="Enter dashboard password" autocomplete="current-password">
+      </div>
+      <div class="update-alert" id="update-modal-msg" style="margin-bottom: 0;"></div>
     </div>
-    <div class="update-alert" id="update-modal-msg"></div>
-    <div style="display: flex; gap: 10px; justify-content: flex-end;">
-      <button class="btn" id="update-cancel" onclick="closeModal('update-modal')">Close</button>
-      <button class="btn btn-primary" id="update-confirm" onclick="runUpdate()">Update now</button>
+
+    <div class="key-modal-foot">
+      <div class="key-modal-foot-summary">Self-update via GitHub Releases</div>
+      <div class="key-modal-foot-actions">
+        <button class="btn" id="update-cancel" onclick="closeModal('update-modal')">Close</button>
+        <button class="btn btn-primary" id="update-confirm" onclick="runUpdate()"><span class="msym" style="font-size:16px;">download</span> Update now</button>
+      </div>
     </div>
   </div>
 </div>

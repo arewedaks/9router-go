@@ -602,7 +602,17 @@ func performSelfUpdateTo(downloadURL, expectedSHA256, execPath string) error {
 
 	log.Info("updater", "downloading update asset", "url", downloadURL, "target", execPath)
 
-	client := &http.Client{Timeout: 90 * time.Second}
+	// GitHub Releases CDN can throttle after an initial ~18MB burst on small
+	// cloud instances, so a 90s whole-request cap cuts off valid 28MB downloads.
+	// Keep header/TLS timeouts tight so dead connections fail fast, while giving
+	// the body transfer up to 10 minutes to complete.
+	dlTransport := http.DefaultTransport.(*http.Transport).Clone()
+	dlTransport.TLSHandshakeTimeout = 15 * time.Second
+	dlTransport.ResponseHeaderTimeout = 30 * time.Second
+	client := &http.Client{
+		Transport: dlTransport,
+		Timeout:   10 * time.Minute,
+	}
 	resp, err := client.Get(downloadURL)
 	if err != nil {
 		return fmt.Errorf("download binary asset: %w", err)
