@@ -1,5 +1,5 @@
 {
   "latestVersion": "1.10.28",
   "downloadUrl": "https://github.com/arewedaks/9router-go/releases/latest",
-  "releaseNotes": "- chore: bump version to 1.10.27 (a344b5a)\n- feat(dashboard): API key ACL tree picker, 4-tab policy editor, expiry and per-key rate limits (16e375e)\n- chore(release): version.json -> v1.10.26 (3fcee4b)\n\n---\nUpdate from the dashboard (sidebar button) or run `9router-go --update`."
+  "releaseNotes": "- chore: bump version to 1.10.28 (98442a3)\n- fix(tokensaver,deepai): preserve harness array system prompts, skip system/user truncation, register ForwardDeepAI (40a9902)\n- fix(updater): extend asset download timeout to 10m and polish update modal UI (8233fac)\n- chore(release): version.json -> v1.10.27 (dd37280)\n\n---\nUpdate from the dashboard (sidebar button) or run `9router-go --update`."
 }
