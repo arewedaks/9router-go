@@ -101,13 +101,32 @@ func InjectSystemPrompt(body []byte, prompt string) ([]byte, bool) {
 		}
 		role, _ := msg["role"].(string)
 		if role == "system" || role == "developer" {
-			content, _ := msg["content"].(string)
-			if strings.Contains(content, prompt) {
-				return body, false
-			}
-			if content != "" {
-				msg["content"] = content + "\n\n" + prompt
-			} else {
+			switch content := msg["content"].(type) {
+			case string:
+				if strings.Contains(content, prompt) {
+					return body, false
+				}
+				if content != "" {
+					msg["content"] = content + "\n\n" + prompt
+				} else {
+					msg["content"] = prompt
+				}
+			case []any:
+				blockType := "text"
+				for _, block := range content {
+					bMap, ok := block.(map[string]any)
+					if !ok {
+						continue
+					}
+					if bt, ok := bMap["type"].(string); ok && bt == "input_text" {
+						blockType = "input_text"
+					}
+					if t, ok := bMap["text"].(string); ok && strings.Contains(t, prompt) {
+						return body, false
+					}
+				}
+				msg["content"] = append(content, map[string]any{"type": blockType, "text": prompt})
+			default:
 				msg["content"] = prompt
 			}
 			clone[i] = msg

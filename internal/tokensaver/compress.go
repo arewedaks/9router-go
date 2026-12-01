@@ -68,7 +68,12 @@ func CompressMessages(body []byte) ([]byte, bool) {
 			continue
 		}
 
-		// Claude tool_result in content array
+		// Never compress or truncate system / developer instructions.
+		if role, _ := msg["role"].(string); role == "system" || role == "developer" {
+			continue
+		}
+
+		// Claude tool_result in content array, plus structured CLI outputs in text blocks.
 		contentArr, ok := msg["content"].([]any)
 		if !ok {
 			continue
@@ -83,11 +88,33 @@ func CompressMessages(body []byte) ([]byte, bool) {
 					block["text"] = CompressText(text)
 					compressed = true
 				}
+				switch trContent := block["content"].(type) {
+				case string:
+					if len(trContent) > MinCompressSize {
+						block["content"] = CompressText(trContent)
+						compressed = true
+					}
+				case []any:
+					for _, sub := range trContent {
+						subMap, ok := sub.(map[string]any)
+						if !ok || subMap["type"] != "text" {
+							continue
+						}
+						if text, ok := subMap["text"].(string); ok && len(text) > MinCompressSize {
+							subMap["text"] = CompressText(text)
+							compressed = true
+						}
+					}
+				}
+				continue
 			}
 			if block["type"] == "text" {
 				if text, ok := block["text"].(string); ok && len(text) > MinCompressSize {
-					block["text"] = CompressText(text)
-					compressed = true
+					trimmed := strings.TrimSpace(text)
+					if isGitDiff(trimmed) || isGitLog(trimmed) || isGrepOutput(trimmed) || isTreeOutput(trimmed) {
+						block["text"] = CompressText(text)
+						compressed = true
+					}
 				}
 			}
 		}
