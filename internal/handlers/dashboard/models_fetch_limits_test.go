@@ -18,6 +18,7 @@ func TestFetchUpstreamModelsCarriesPublishedLimits(t *testing.T) {
 			{"id":"deepseek-4.1-flash","context_length":1048576,
 			 "top_provider":{"context_length":1048576,"max_completion_tokens":393216}},
 			{"id":"muse-spark-open","context_window":524288,"max_output_tokens":524288},
+			{"id":"deepseek-v4.1-flash","contextWindow":320000,"maxTokens":131072},
 			{"id":"bare-model"}
 		]}`))
 	}))
@@ -44,6 +45,9 @@ func TestFetchUpstreamModelsCarriesPublishedLimits(t *testing.T) {
 	}
 	if m := byID["muse-spark-open"]; m.ContextLength != 524288 || m.MaxOutput != 524288 {
 		t.Fatalf("muse limits = %d/%d, want 524288/524288", m.ContextLength, m.MaxOutput)
+	}
+	if m := byID["deepseek-v4.1-flash"]; m.ContextLength != 320000 || m.MaxOutput != 131072 {
+		t.Fatalf("deepai camelCase limits = %d/%d, want 320000/131072", m.ContextLength, m.MaxOutput)
 	}
 	// No published numbers: zero, so the static tables decide.
 	if m := byID["bare-model"]; m.ContextLength != 0 || m.MaxOutput != 0 {

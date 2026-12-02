@@ -574,8 +574,8 @@ func (h *Handler) doModelRequest(client *http.Client, provider, url, method stri
 			ID:            id,
 			Name:          label,
 			Kind:          inferModelKind(id),
-			ContextLength: firstInt(entry, "context_length", "context_window", "max_context_length", "input_token_limit"),
-			MaxOutput:     firstInt(entry, "max_completion_tokens", "max_output_tokens", "output_token_limit"),
+			ContextLength: firstInt(entry, "context_length", "context_window", "contextWindow", "max_context_length", "input_token_limit"),
+			MaxOutput:     firstInt(entry, "max_completion_tokens", "max_output_tokens", "maxOutputTokens", "maxTokens", "output_token_limit"),
 		})
 		// OpenRouter nests the output cap under top_provider; Ollama reports
 		// context under model_info but never a usable number per listing, so
@@ -583,10 +583,10 @@ func (h *Handler) doModelRequest(client *http.Client, provider, url, method stri
 		if tp, ok := entry["top_provider"].(map[string]any); ok {
 			last := &out[len(out)-1]
 			if last.MaxOutput == 0 {
-				last.MaxOutput = firstInt(tp, "max_completion_tokens", "max_output_tokens")
+				last.MaxOutput = firstInt(tp, "max_completion_tokens", "max_output_tokens", "maxOutputTokens", "maxTokens")
 			}
 			if last.ContextLength == 0 {
-				last.ContextLength = firstInt(tp, "context_length", "context_window")
+				last.ContextLength = firstInt(tp, "context_length", "context_window", "contextWindow")
 			}
 		}
 	}

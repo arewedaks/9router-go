@@ -70,3 +70,46 @@ func TestAlysisChatLaneContextCap(t *testing.T) {
 		t.Errorf("river window = %d, want 1000000", cw)
 	}
 }
+
+// DeepAI Code's /deepai_code/models caps almost every model at 320k context
+// (and tighter on claude-haiku-5-5 and glyph-cluster). Without a provider-
+// scoped override, deepseek-v4.1-flash advertised the 1M family window and
+// clients compacted too late, hitting 400 context_length_exceeded upstream.
+func TestDeepAIContextCaps(t *testing.T) {
+	clearCatalog()
+
+	cases := []struct {
+		provider string
+		model    string
+		wantCW   int
+		wantMO   int
+	}{
+		{"deepai", "deepseek-v4.1-flash", 320000, 131072},
+		{"dai", "deepseek-v4.1-flash", 320000, 131072},
+		{"", "dai/deepseek-v4.1-flash", 320000, 131072},
+		{"deepai", "claude-haiku-5-5", 95000, 64000},
+		{"deepai", "glyph-cluster", 256000, 131072},
+		{"deepai", "claude-opus-5-5", 320000, 64000},
+		{"deepai", "gpt-6.1-sol", 320000, 128000},
+		{"deepai", "gemini-4-argon", 320000, 131072},
+	}
+	for _, tc := range cases {
+		cw, mo := GetModelTokenLimitsFor(tc.provider, tc.model)
+		if cw != tc.wantCW || mo != tc.wantMO {
+			t.Errorf("GetModelTokenLimitsFor(%q, %q) = (%d, %d), want (%d, %d)",
+				tc.provider, tc.model, cw, mo, tc.wantCW, tc.wantMO)
+		}
+	}
+
+	if cw, mo := GetDisplayTokenLimits("deepai", "deepseek-v4.1-flash"); cw != 320000 || mo != 131072 {
+		t.Errorf("GetDisplayTokenLimits(deepai, deepseek-v4.1-flash) = (%d, %d), want (320000, 131072)", cw, mo)
+	}
+
+	// DeepAI's lane cap must NOT leak onto other providers or bare model IDs.
+	if cw, _ := GetModelTokenLimitsFor("opencode-go", "deepseek-v4.1-flash"); cw != 1000000 {
+		t.Errorf("opencode-go deepseek-v4.1-flash window = %d, want 1000000", cw)
+	}
+	if cw, _ := GetModelTokenLimitsFor("", "deepseek-v4.1-flash"); cw != 1000000 {
+		t.Errorf("bare deepseek-v4.1-flash window = %d, want 1000000", cw)
+	}
+}

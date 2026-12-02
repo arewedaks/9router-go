@@ -481,6 +481,32 @@ var catalogLimitOverrides = map[string][2]int{
 	"lr/muse-spark-open-background":    {524288, 524288},
 }
 
+// deepaiModelLimits holds per-model limits published by DeepAI Code's own
+// GET /deepai_code/models listing (verified 2026-12-02). DeepAI caps almost
+// every model on its lane at 320k context (far below the 1M family window of
+// DeepSeek V4.1 / Claude 5.5 / Gemini 4), with even tighter caps on a few ids.
+// Kept separate from catalogLimitOverrides so bare-model lookups without a
+// provider prefix never inherit DeepAI's lane cap.
+var deepaiModelLimits = map[string][2]int{
+	"claude-haiku-5-5":   {95000, 64000},
+	"glyph-cluster":      {256000, 131072},
+	"claude-fable-5-2":   {320000, 64000},
+	"claude-opus-5-5":    {320000, 64000},
+	"claude-sonnet-5-5":  {320000, 64000},
+	"gpt-6-astra":        {320000, 128000},
+	"gpt-6-luna":         {320000, 128000},
+	"gpt-6.1-sol":        {320000, 128000},
+	"gpt-6.1-terra":      {320000, 128000},
+	"qwen-3.8-flash":     {320000, 128000},
+	"minimax-m3":         {320000, 131000},
+	"deepseek-v4.1-flash": {320000, 131072},
+}
+
+const (
+	deepaiDefaultContextWindow = 320000
+	deepaiDefaultMaxOutput     = 131072
+)
+
 // lookupCatalogLimitOverride returns an override for a provider/model pair, or
 // zeros when the pair is not listed.
 func lookupCatalogLimitOverride(provider, model string) (int, int) {
@@ -489,10 +515,18 @@ func lookupCatalogLimitOverride(provider, model string) (int, int) {
 	}
 	p := strings.ToLower(strings.TrimSpace(provider))
 	m := normalizeModelKey(model)
+	// When provider is omitted but model carries a prefix ("dai/...", "oc/..."),
+	// extract that prefix so provider-scoped overrides match without leaking
+	// onto bare model ids.
+	if p == "" {
+		if raw := strings.ToLower(strings.TrimSpace(model)); strings.Contains(raw, "/") {
+			p = raw[:strings.Index(raw, "/")]
+		}
+	}
 	// Resolve the provider alias first: "alys" is the dashboard-facing id for
-	// "alysis", and a caller may hold either. Without this the override is
-	// silently skipped for one spelling and the cap it exists to publish is
-	// replaced by the family guess.
+	// "alysis", "dai" for "deepai", and a caller may hold either. Without this
+	// the override is silently skipped for one spelling and the cap it exists
+	// to publish is replaced by the family guess.
 	if canonical := ResolveAlias(p); canonical != "" {
 		p = strings.ToLower(canonical)
 	}
@@ -505,6 +539,12 @@ func lookupCatalogLimitOverride(provider, model string) (int, int) {
 			}
 		}
 		return 0, 0
+	}
+	if p == "deepai" {
+		if lim, ok := deepaiModelLimits[m]; ok {
+			return lim[0], lim[1]
+		}
+		return deepaiDefaultContextWindow, deepaiDefaultMaxOutput
 	}
 	if lim, ok := catalogLimitOverrides[p+"/"+m]; ok {
 		return lim[0], lim[1]

@@ -558,7 +558,10 @@ func (h *ChatHandler) buildModelsList() []ModelInfoObject {
 					}
 				}
 				caps := providers.GetCapabilitiesDetailForModel(provID, mID)
-				if caps.ContextWindows > 0 && ctxLen == 0 {
+				if ctxLen > 0 {
+					caps.ContextWindow = ctxLen
+					caps.ContextWindows = ctxLen
+				} else if caps.ContextWindows > 0 {
 					ctxLen = caps.ContextWindows
 				}
 
@@ -642,7 +645,10 @@ func (h *ChatHandler) buildModelsList() []ModelInfoObject {
 					}
 				}
 				caps := providers.GetCapabilitiesDetailForModel(provID, mID)
-				if caps.ContextWindows > 0 && ctxLen == 0 {
+				if ctxLen > 0 {
+					caps.ContextWindow = ctxLen
+					caps.ContextWindows = ctxLen
+				} else if caps.ContextWindows > 0 {
 					ctxLen = caps.ContextWindows
 				}
 				data = append(data, ModelInfoObject{
