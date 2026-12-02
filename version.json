@@ -1,5 +1,5 @@
 {
-  "latestVersion": "1.10.29",
+  "latestVersion": "1.10.30",
   "downloadUrl": "https://github.com/arewedaks/9router-go/releases/latest",
-  "releaseNotes": "- chore: bump version to 1.10.29 (94496df)\n- fix(usage,proxy): respect browser tzOffset for Today usage and canonicalize JSON bodies in DoRequest (7f2d8e3)\n- fix(cache,usage): deterministic JSON marshaling across all request pipelines and OpenAI SSE passthrough usage tracking (4011ee7)\n- chore(release): version.json -> v1.10.28 (7c6933b)\n\n---\nUpdate from the dashboard (sidebar button) or run `9router-go --update`."
+  "releaseNotes": "- fix(deepai): cap context window to real lane limits and parse camelCase model limits (7b7b824)\n- chore(release): version.json -> v1.10.29 (0d6bae4)\n\n---\nUpdate from the dashboard (sidebar button) or run `9router-go --update`."
 }
