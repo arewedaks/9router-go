@@ -452,6 +452,13 @@ func (h *ChatHandler) handleComboFallback(ctx context.Context, w http.ResponseWr
 				} else {
 					conn, cData, err := h.getBestConnection(modelInfo.Provider, modelInfo.ConnectionID, excludeIDs, modelInfo.Model)
 					if err != nil {
+						// Record the real reason. Without this the loop just
+						// breaks, lastErr stays nil, and a combo whose entries
+						// all lack a connection reports the misleading
+						// "all combo models failed: no valid entries".
+						if lastErr == nil {
+							lastErr = &upstreamError{StatusCode: http.StatusBadGateway, Body: []byte(fmt.Sprintf(`{"error":{"message":%q,"type":"server_error","code":"bad_gateway"}}`, err.Error()))}
+						}
 						break
 					}
 					connID = conn.ID
@@ -650,6 +657,13 @@ func (h *ChatHandler) handleMessagesComboFallback(ctx context.Context, w http.Re
 				} else {
 					conn, cData, err := h.getBestConnection(modelInfo.Provider, modelInfo.ConnectionID, excludeIDs, modelInfo.Model)
 					if err != nil {
+						// Record the real reason. Without this the loop just
+						// breaks, lastErr stays nil, and a combo whose entries
+						// all lack a connection reports the misleading
+						// "all combo models failed: no valid entries".
+						if lastErr == nil {
+							lastErr = &upstreamError{StatusCode: http.StatusBadGateway, Body: []byte(fmt.Sprintf(`{"error":{"message":%q,"type":"server_error","code":"bad_gateway"}}`, err.Error()))}
+						}
 						break
 					}
 					connID = conn.ID

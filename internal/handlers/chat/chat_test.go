@@ -696,7 +696,6 @@ func TestNormalizeProviderToken(t *testing.T) {
 	}
 }
 
-
 func TestResolveProviderAlias(t *testing.T) {
 	tests := []struct {
 		input    string
@@ -1407,5 +1406,46 @@ func TestAccountFallback_PinnedConnection_NotFound(t *testing.T) {
 	err := handler.handleAccountFallback(context.Background(), rec, "deepseek", "deepseek-chat", "nonexistent-conn", body, false, false, "/v1/chat/completions")
 	if err == nil {
 		t.Fatal("expected error for nonexistent pinned connection, got nil")
+	}
+}
+
+// TestHandleChatCompletions_ComboNoConnectionReportsReason guards the combo
+// error path: when an entry resolves but the provider has no connection at all,
+// getBestConnection fails. That failure used to be dropped (bare break, lastErr
+// stayed nil) and the client got the misleading "all combo models failed: no
+// valid entries" instead of the real cause.
+func TestHandleChatCompletions_ComboNoConnectionReportsReason(t *testing.T) {
+	database, cleanup := setupChatTestDB(t)
+	defer cleanup()
+
+	// Strip the seeded connections so every combo entry hits the no-connection
+	// branch. IsProviderAvailable treats "no connections" as available, so the
+	// loop reaches getBestConnection rather than short-circuiting to a 429.
+	if _, err := database.Exec(`DELETE FROM providerConnections`); err != nil {
+		t.Fatalf("failed to clear connections: %v", err)
+	}
+
+	comboModels, _ := json.Marshal([]string{"deepseek/deepseek-chat", "groq/llama-3-70b"})
+	if _, err := database.Exec(`INSERT INTO combos (id, name, models, createdAt, updatedAt) VALUES
+		('combo-noconn', 'combo-noconn-test', ?, '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z')`,
+		string(comboModels)); err != nil {
+		t.Fatalf("failed to insert combo: %v", err)
+	}
+
+	handler := NewChatHandler(db.NewRepo(database))
+	reqBody := `{"model":"combo-noconn-test","messages":[{"role":"user","content":"hello"}],"stream":false}`
+	req := httptest.NewRequest("POST", "/chat/completions", strings.NewReader(reqBody))
+	rec := httptest.NewRecorder()
+
+	handler.HandleChatCompletions(rec, req)
+
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502, got %d, body: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "no active connections") {
+		t.Errorf("expected the real cause in the body, got: %s", rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "no valid entries") {
+		t.Errorf("body still carries the misleading message: %s", rec.Body.String())
 	}
 }
