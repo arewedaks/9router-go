@@ -97,3 +97,59 @@ func TestPromptCache_StreamingReplay(t *testing.T) {
 		t.Errorf("stream replay mismatch:\n got:  %q\n want: %q", got, want)
 	}
 }
+
+// Regression: when a response exceeds MaxEntryBytes, cachingResponseWriter
+// previously stopped appending to buf but still called cache.Set(buf) in
+// Finalize(), poisoning the cache with a truncated SSE stream missing [DONE].
+func TestPromptCache_OverflowDoesNotCacheTruncatedStream(t *testing.T) {
+	cache := promptcache.NewWithConfig(promptcache.Config{
+		Capacity:      10,
+		TTL:           10 * time.Minute,
+		MaxEntryBytes: 256,
+		MaxBytes:      4096,
+	})
+	h := &ChatHandler{PromptCache: cache}
+
+	reqBody := []byte(`{"model":"deepai","stream":true,"messages":[{"role":"user","content":"compact"}]}`)
+	hash, _ := promptcache.HashRequest("deepai", reqBody)
+
+	rec1 := httptest.NewRecorder()
+	cw := newCachingResponseWriter(rec1, "deepai", hash, cache, true)
+	cw.Header().Set("Content-Type", "text/event-stream")
+	cw.WriteHeader(http.StatusOK)
+
+	chunk := "data: {\"choices\":[{\"delta\":{\"content\":\"" + strings.Repeat("x", 100) + "\"}}]}\n\n"
+	for i := 0; i < 4; i++ {
+		_, _ = cw.Write([]byte(chunk))
+	}
+	_, _ = cw.Write([]byte("data: [DONE]\n\n"))
+	cw.Finalize()
+
+	rec2 := httptest.NewRecorder()
+	if h.tryServeFromCache(rec2, "deepai", reqBody, true) {
+		t.Fatalf("overflowed response must not be cached; got truncated %d bytes", rec2.Body.Len())
+	}
+}
+
+// Regression: an aborted SSE stream (client canceled mid-way without [DONE])
+// must not be cached and replayed to subsequent retries.
+func TestPromptCache_IncompleteStreamNotCached(t *testing.T) {
+	h := &ChatHandler{
+		PromptCache: promptcache.New(10, 10*time.Minute),
+	}
+
+	reqBody := []byte(`{"model":"deepai","stream":true,"messages":[{"role":"user","content":"abort"}]}`)
+	hash, _ := promptcache.HashRequest("deepai", reqBody)
+
+	rec1 := httptest.NewRecorder()
+	cw := newCachingResponseWriter(rec1, "deepai", hash, h.PromptCache, true)
+	cw.Header().Set("Content-Type", "text/event-stream")
+	cw.WriteHeader(http.StatusOK)
+	_, _ = cw.Write([]byte("data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"thinking...\"}}]}\n\n"))
+	cw.Finalize()
+
+	rec2 := httptest.NewRecorder()
+	if h.tryServeFromCache(rec2, "deepai", reqBody, true) {
+		t.Fatal("incomplete SSE stream without [DONE] must not be cached")
+	}
+}

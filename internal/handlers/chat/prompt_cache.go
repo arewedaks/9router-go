@@ -74,6 +74,7 @@ type cachingResponseWriter struct {
 	statusCode  int
 	contentType string
 	committed   bool
+	overflowed  bool
 }
 
 func newCachingResponseWriter(w http.ResponseWriter, model, hash string, cache *promptcache.Cache, isStream bool) *cachingResponseWriter {
@@ -102,10 +103,16 @@ func (c *cachingResponseWriter) Write(b []byte) (int, error) {
 		c.contentType = c.ResponseWriter.Header().Get("Content-Type")
 	}
 	// Buffer successful 2xx responses up to the cache's own per-entry cap, so
-	// the buffer and the cache cannot disagree about what fits. Anything larger
-	// is streamed through and simply not cached.
-	if c.statusCode >= 200 && c.statusCode < 300 && int64(c.buf.Len()+len(b)) <= c.maxEntryBytes() {
-		c.buf.Write(b)
+	// the buffer and the cache cannot disagree about what fits. Once a response
+	// exceeds the cap we mark it overflowed and drop the buffer so Finalize
+	// never caches a truncated payload or half-finished SSE stream.
+	if c.statusCode >= 200 && c.statusCode < 300 && !c.overflowed {
+		if int64(c.buf.Len()+len(b)) <= c.maxEntryBytes() {
+			c.buf.Write(b)
+		} else {
+			c.overflowed = true
+			c.buf.Reset()
+		}
 	}
 	return c.ResponseWriter.Write(b)
 }
@@ -125,9 +132,22 @@ func (c *cachingResponseWriter) Flush() {
 	}
 }
 
+// streamLooksComplete guards against caching an SSE stream that was cut off
+// mid-flight (client cancel, upstream drop) without a terminal event.
+func streamLooksComplete(b []byte) bool {
+	return bytes.Contains(b, []byte("data: [DONE]")) ||
+		bytes.Contains(b, []byte("data:[DONE]")) ||
+		bytes.Contains(b, []byte("event: message_stop")) ||
+		bytes.Contains(b, []byte("event: response.completed")) ||
+		bytes.Contains(b, []byte(`"type":"response.completed"`))
+}
+
 // Finalize records the cached payload if the response succeeded without error.
 func (c *cachingResponseWriter) Finalize() {
-	if c.cache == nil || c.hash == "" || c.buf.Len() == 0 {
+	if c.overflowed || c.cache == nil || c.hash == "" || c.buf.Len() == 0 {
+		return
+	}
+	if c.isStream && !streamLooksComplete(c.buf.Bytes()) {
 		return
 	}
 	if c.statusCode >= 200 && c.statusCode < 300 {
