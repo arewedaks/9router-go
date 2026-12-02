@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"9router/proxy/internal/proxy/executor"
 )
 
 // deepAITheosPayload is the lane's daily-allowance endpoint. DeepAI Code meters
@@ -105,6 +107,9 @@ func fetchDeepAI(ctx context.Context, client *http.Client, creds Credentials) (R
 	// them. An explicit per-connection override wins; otherwise the same
 	// connection-derived digest the executor uses.
 	req.Header.Set("X-DeepAI-Code-Machine", deepAIMachineHeaderValue(creds))
+	// Lane 8 identifies the client instance as well; the model path sends the
+	// same per-process value, so the panel and a call look like one client.
+	req.Header.Set(executor.DeepAIInstanceHeader, executor.DeepAIInstanceID())
 
 	resp, err := client.Do(req)
 	if err != nil {

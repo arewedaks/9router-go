@@ -20,8 +20,10 @@ import (
 // The upstream is OpenAI-compatible, but it meters and gates calls on two
 // headers the IDE always sends and a bare curl does not:
 //
-//	X-DeepAI-Code-Theos: <lane version>  default "4". Absent, a metered call is
+//	X-DeepAI-Code-Theos: <lane version>  default "8". Absent, a metered call is
 //	                                     refused with `machine_required`.
+//	X-DeepAI-Code-Instance: <16-byte hex>  one per process (lane 8).
+//	X-DeepAI-Code-Proof: <helper signature>  lane 8 attestation; see deepai_lane.go.
 //	X-DeepAI-Code-Machine: sha256(machine-id)
 //	                                     the per-machine daily allowance is
 //	                                     bucketed by this; see deepai_machine.go.
@@ -50,6 +52,7 @@ func ForwardDeepAI(w http.ResponseWriter, req *Request) error {
 		req.Config = &cfgCopy
 	}
 	applyDeepAIHeaders(req)
+	applyDeepAIProof(req.Ctx, req)
 	return ForwardOpenAI(w, req)
 }
 
@@ -57,9 +60,10 @@ func ForwardDeepAI(w http.ResponseWriter, req *Request) error {
 // (BUNDLED_DEEPAI_MODELS in the vendor bundle).
 const DeepAIDefaultModel = "glm-5.3-flash"
 
-// deepAILaneVersion is the billing lane this build speaks; the vendor pins it as
-// `X-DeepAI-Code-Theos: "4"` and refuses anything older with machine_required.
-const deepAILaneVersion = "4"
+// deepAILaneVersion is the billing lane this build speaks. DeepAI Code 0.3.55
+// moved it from "4" to "8"; lane 8 is attested (see deepai_lane.go) and the
+// server refuses an older lane with machine_required.
+const deepAILaneVersion = "8"
 
 // applyDeepAIHeaders injects the lane/machine headers and a default model. It
 // never fails the request: a missing machine id is normal on a host that exposes
@@ -74,6 +78,11 @@ func applyDeepAIHeaders(req *Request) {
 	}
 	if _, ok := req.Config.StaticHeaders["X-DeepAI-Code-Theos"]; !ok {
 		req.Config.StaticHeaders["X-DeepAI-Code-Theos"] = deepAILaneVersion
+	}
+	// Lane 8 identifies the client instance as well as the machine. One value
+	// per process, so a check-in stays tied to the instance that made it.
+	if _, ok := req.Config.StaticHeaders[DeepAIInstanceHeader]; !ok {
+		req.Config.StaticHeaders[DeepAIInstanceHeader] = deepAIInstanceID
 	}
 	if _, ok := req.Config.StaticHeaders["X-DeepAI-Code-Machine"]; !ok {
 		if value, ok := deepAIMachineHeaderValue(req.ConnectionID, req.ConnData); ok {
@@ -188,6 +197,7 @@ func deepAIModelsHeaders(apiKey, connectionID string) map[string]string {
 		"Content-Type":        "application/json",
 		"Accept":              "application/json",
 		"X-DeepAI-Code-Theos": deepAILaneVersion,
+		DeepAIInstanceHeader:  deepAIInstanceID,
 	}
 	if value, ok := deepAIMachineHeaderValue(connectionID, nil); ok {
 		h["X-DeepAI-Code-Machine"] = value

@@ -31,18 +31,16 @@ func TestForwardDeepAI_InjectsLaneHeaders(t *testing.T) {
 		BaseURL:    upstream.URL + "/chat/completions",
 		AuthHeader: "Api-Key",
 		AuthScheme: "raw",
-		StaticHeaders: map[string]string{
-			"X-DeepAI-Code-Theos": "4",
-		},
 	}
 	body := `{"model":"glm-5.3-flash","messages":[{"role":"user","content":"hi"}]}`
 	req := &Request{
-		Ctx:       context.Background(),
-		Client:    upstream.Client(),
-		Config:    cfg,
-		APIKey:    "test-key",
-		Body:      []byte(body),
-		ModelName: "glm-5.3-flash",
+		Ctx:          context.Background(),
+		Client:       upstream.Client(),
+		Config:       cfg,
+		APIKey:       "test-key",
+		Body:         []byte(body),
+		ModelName:    "glm-5.3-flash",
+		ConnectionID: "conn-1",
 	}
 
 	rec := httptest.NewRecorder()
@@ -52,8 +50,11 @@ func TestForwardDeepAI_InjectsLaneHeaders(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
-	if got := gotHeaders.Get("X-DeepAI-Code-Theos"); got != "4" {
-		t.Errorf("X-DeepAI-Code-Theos = %q, want 4", got)
+	if got := gotHeaders.Get("X-DeepAI-Code-Theos"); got != "8" {
+		t.Errorf("X-DeepAI-Code-Theos = %q, want 8 (lane 8)", got)
+	}
+	if got := gotHeaders.Get(DeepAIInstanceHeader); got != deepAIInstanceID {
+		t.Errorf("%s = %q, want the per-process instance id %q", DeepAIInstanceHeader, got, deepAIInstanceID)
 	}
 	if got := gotHeaders.Get("Api-Key"); got != "test-key" {
 		t.Errorf("Api-Key = %q, want test-key", got)
@@ -77,8 +78,11 @@ func TestApplyDeepAIHeaders_DefaultModel(t *testing.T) {
 	if got["model"] != DeepAIDefaultModel {
 		t.Errorf("model = %v, want %s", got["model"], DeepAIDefaultModel)
 	}
-	if cfg.StaticHeaders["X-DeepAI-Code-Theos"] != "4" {
+	if cfg.StaticHeaders["X-DeepAI-Code-Theos"] != "8" {
 		t.Errorf("lane header not injected: %+v", cfg.StaticHeaders)
+	}
+	if cfg.StaticHeaders[DeepAIInstanceHeader] != deepAIInstanceID {
+		t.Errorf("instance header not injected: %+v", cfg.StaticHeaders)
 	}
 }
 

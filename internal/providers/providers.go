@@ -151,15 +151,17 @@ var KnownProviders = map[string]ProviderConfig{
 	// `Api-Key` (not Authorization), and the lane is versioned by
 	// `X-DeepAI-Code-Theos` — the server refuses a metered call with
 	// `machine_required` when that lane header is missing, and buckets the
-	// per-machine daily allowance by `X-DeepAI-Code-Machine`. Verified live:
-	// POST https://api.deepai.org/deepai_code/chat/completions with no key
+	// per-machine daily allowance by `X-DeepAI-Code-Machine`. Lane 8 (client
+	// 0.3.55) additionally requires the attestation headers the executor adds
+	// in deepai_lane.go. Verified live: POST
+	// https://api.deepai.org/deepai_code/chat/completions with no key
 	// answers {"error":{"type":"auth_required"}}. Default model glm-5.3-flash.
 	"deepai": {
 		BaseURL:    "https://api.deepai.org/deepai_code/chat/completions",
 		AuthHeader: "Api-Key",
 		AuthScheme: "raw",
 		StaticHeaders: map[string]string{
-			"X-DeepAI-Code-Theos": "4",
+			"X-DeepAI-Code-Theos": "8",
 		},
 		UsageURL: "https://api.deepai.org/deepai_code/theos",
 		// gpt-6-astra is the one lane model the catalog marks

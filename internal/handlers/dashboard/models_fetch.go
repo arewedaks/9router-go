@@ -89,7 +89,7 @@ var knownModelFetchers = map[string]modelFetcher{
 		url:        "https://api.deepai.org/deepai_code/models",
 		method:     http.MethodGet,
 		authHeader: "Api-Key",
-		headers:    map[string]string{"X-DeepAI-Code-Theos": "4"},
+		headers:    map[string]string{"X-DeepAI-Code-Theos": "8"},
 	},
 	"gemini": {
 		url:       "https://generativelanguage.googleapis.com/v1beta/models",
