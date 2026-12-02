@@ -15917,8 +15917,8 @@ if (input) input.placeholder = "http://127.0.0.1:20128/auth-callback?code=…&st
     let nextLive = null;
     try {
       const [statsRes, chartRes, liveRes] = await Promise.all([
-        api("/api/dashboard/usage/stats?period=" + usageState.period),
-        api("/api/dashboard/usage/chart?period=" + usageState.period),
+        api("/api/dashboard/usage/stats?period=" + usageState.period + "&tzOffset=" + new Date().getTimezoneOffset()),
+        api("/api/dashboard/usage/chart?period=" + usageState.period + "&tzOffset=" + new Date().getTimezoneOffset()),
         api("/api/usage/stats"),
       ]);
       if (!statsRes.ok) throw new Error("stats " + statsRes.status);

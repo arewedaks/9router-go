@@ -3,6 +3,7 @@ package proxy
 import (
 	"bytes"
 	"context"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"io"
@@ -88,7 +89,39 @@ func (e *UpstreamError) Error() string {
 // reached the peer, or its reply was lost — and a dead pooled connection is by
 // far the common case. Retries are bounded to those connection errors, so a
 // request the upstream actually answered is never sent twice.
+// canonicalizeJSONBody sorts JSON object member keys deterministically so
+// prefix-caching upstreams always see byte-identical prefixes across turns,
+// regardless of whether an upstream caller serialized a Go map without
+// json.Deterministic(true). Non-JSON or already-encoded (e.g. gzip/multipart)
+// payloads are returned untouched.
+func canonicalizeJSONBody(headers map[string]string, body []byte) []byte {
+	if len(body) == 0 {
+		return body
+	}
+	for k, v := range headers {
+		if strings.EqualFold(k, "Content-Encoding") && strings.TrimSpace(v) != "" {
+			return body
+		}
+		if strings.EqualFold(k, "Content-Type") {
+			low := strings.ToLower(strings.TrimSpace(v))
+			if low != "" && !strings.Contains(low, "json") {
+				return body
+			}
+		}
+	}
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return body
+	}
+	v := jsontext.Value(append([]byte(nil), body...))
+	if err := v.Canonicalize(); err != nil {
+		return body
+	}
+	return []byte(v)
+}
+
 func DoRequest(ctx context.Context, client *http.Client, method, url string, headers map[string]string, body []byte) (*http.Response, error) {
+	body = canonicalizeJSONBody(headers, body)
 	resp, err := doRequestOnce(ctx, client, method, url, headers, body)
 	if err != nil && retryableConnError(err) {
 		resp, err = doRequestOnce(ctx, client, method, url, headers, body)

@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,6 +29,23 @@ func normalizePeriod(raw string) string {
 	return "7d"
 }
 
+// nowInRequestTZ returns the current time in the client's timezone when the
+// request carries a valid `tzOffset` query parameter (minutes west of UTC,
+// matching JS Date.prototype.getTimezoneOffset(): e.g. -420 for UTC+7 / WIB).
+// Falls back to the server's local timezone when absent or out of range.
+func nowInRequestTZ(r *http.Request) time.Time {
+	now := time.Now()
+	raw := strings.TrimSpace(r.URL.Query().Get("tzOffset"))
+	if raw == "" {
+		return now
+	}
+	offsetMin, err := strconv.Atoi(raw)
+	if err != nil || offsetMin < -840 || offsetMin > 840 {
+		return now
+	}
+	return now.In(time.FixedZone("client", -offsetMin*60))
+}
+
 // HandleUsageHistoryStats serves GET /api/dashboard/usage/stats.
 //
 // This is the historical rollup the Usage page renders. It is distinct from the
@@ -35,7 +53,7 @@ func normalizePeriod(raw string) string {
 // topology graph.
 func (h *Handler) HandleUsageHistoryStats(w http.ResponseWriter, r *http.Request) {
 	period := normalizePeriod(r.URL.Query().Get("period"))
-	stats, err := h.repo.GetUsageStats(period, time.Now())
+	stats, err := h.repo.GetUsageStats(period, nowInRequestTZ(r))
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -47,7 +65,7 @@ func (h *Handler) HandleUsageHistoryStats(w http.ResponseWriter, r *http.Request
 // chart buckets as a bare array so the renderer can iterate directly.
 func (h *Handler) HandleUsageHistoryChart(w http.ResponseWriter, r *http.Request) {
 	period := normalizePeriod(r.URL.Query().Get("period"))
-	points, err := h.repo.GetUsageChart(period, time.Now())
+	points, err := h.repo.GetUsageChart(period, nowInRequestTZ(r))
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
