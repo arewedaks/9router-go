@@ -1,5 +1,5 @@
 {
-  "latestVersion": "1.10.28",
+  "latestVersion": "1.10.29",
   "downloadUrl": "https://github.com/arewedaks/9router-go/releases/latest",
   "releaseNotes": "- chore: bump version to 1.10.28 (98442a3)\n- fix(tokensaver,deepai): preserve harness array system prompts, skip system/user truncation, register ForwardDeepAI (40a9902)\n- fix(updater): extend asset download timeout to 10m and polish update modal UI (8233fac)\n- chore(release): version.json -> v1.10.27 (dd37280)\n\n---\nUpdate from the dashboard (sidebar button) or run `9router-go --update`."
 }
