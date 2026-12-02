@@ -33,3 +33,4 @@ stitch-screens/
 stitch-screenshots/
 # Local build input: baked into the binary, never committed.
 adcode.build.env
+proxy.md

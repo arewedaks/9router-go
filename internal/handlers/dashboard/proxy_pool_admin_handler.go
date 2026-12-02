@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"golang.org/x/net/proxy"
 
 	"9router/proxy/internal/db"
 	"9router/proxy/internal/handlerutil"
@@ -350,8 +351,9 @@ func probeProxyTyped(ctx context.Context, proxyAddr, poolType string) error {
 
 	host := parsed.Hostname()
 	port := parsed.Port()
+	scheme := strings.ToLower(parsed.Scheme)
 	if port == "" {
-		switch strings.ToLower(parsed.Scheme) {
+		switch scheme {
 		case "socks5", "socks5h":
 			port = "1080"
 		case "https":
@@ -359,6 +361,10 @@ func probeProxyTyped(ctx context.Context, proxyAddr, poolType string) error {
 		default:
 			port = "80"
 		}
+	}
+
+	if scheme == "socks5" || scheme == "socks5h" {
+		return probeSocks5Proxy(ctx, parsed, net.JoinHostPort(host, port))
 	}
 
 	dialer := &net.Dialer{Timeout: proxyTestTimeout}
@@ -404,6 +410,38 @@ func probeProxyTyped(ctx context.Context, proxyAddr, poolType string) error {
 		}
 		return fmt.Errorf("proxy refused the tunnel: %s", line)
 	}
+	return nil
+}
+
+// probeSocks5Proxy verifies a SOCKS5 / SOCKS5H proxy by performing an actual
+// RFC 1928 handshake (including username/password auth when configured) and
+// opening a tunnel to the public probe host. Sending HTTP CONNECT to a pure
+// SOCKS5 server causes an immediate EOF.
+func probeSocks5Proxy(ctx context.Context, parsed *url.URL, addr string) error {
+	var auth *proxy.Auth
+	if parsed.User != nil {
+		pass, _ := parsed.User.Password()
+		auth = &proxy.Auth{
+			User:     parsed.User.Username(),
+			Password: pass,
+		}
+	}
+	baseDialer := &net.Dialer{Timeout: proxyTestTimeout}
+	dialer, err := proxy.SOCKS5("tcp", addr, auth, baseDialer)
+	if err != nil {
+		return fmt.Errorf("invalid socks5 proxy: %w", err)
+	}
+	const probeHost = "www.gstatic.com:443"
+	var conn net.Conn
+	if ctxDialer, ok := dialer.(proxy.ContextDialer); ok {
+		conn, err = ctxDialer.DialContext(ctx, "tcp", probeHost)
+	} else {
+		conn, err = dialer.Dial("tcp", probeHost)
+	}
+	if err != nil {
+		return fmt.Errorf("socks5 tunnel failed: %w", err)
+	}
+	_ = conn.Close()
 	return nil
 }
 
