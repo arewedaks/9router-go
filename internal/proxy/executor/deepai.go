@@ -37,6 +37,18 @@ import (
 // glm-5.3-flash) then hands off, so streaming, tool calls and response
 // translation stay on the one already-tested path.
 func ForwardDeepAI(w http.ResponseWriter, req *Request) error {
+	// Clone ProviderConfig and StaticHeaders per request so concurrent accounts
+	// never overwrite each other's X-DeepAI-Code-Machine digest on the shared
+	// registry entry.
+	if req.Config != nil {
+		cfgCopy := *req.Config
+		headers := make(map[string]string, len(cfgCopy.StaticHeaders)+2)
+		for k, v := range cfgCopy.StaticHeaders {
+			headers[k] = v
+		}
+		cfgCopy.StaticHeaders = headers
+		req.Config = &cfgCopy
+	}
 	applyDeepAIHeaders(req)
 	return ForwardOpenAI(w, req)
 }
@@ -75,9 +87,19 @@ func applyDeepAIHeaders(req *Request) {
 	if err := json.Unmarshal(req.Body, &body); err != nil {
 		return
 	}
+	changed := false
 	if _, ok := body["model"]; !ok {
 		body["model"] = DeepAIDefaultModel
-		if b, err := json.Marshal(body); err == nil {
+		changed = true
+	}
+	if req.IsStream {
+		if _, ok := body["stream_options"]; !ok {
+			body["stream_options"] = map[string]any{"include_usage": true}
+			changed = true
+		}
+	}
+	if changed {
+		if b, err := marshalStable(body); err == nil {
 			req.Body = b
 		}
 	}

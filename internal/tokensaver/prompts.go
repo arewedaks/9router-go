@@ -76,7 +76,7 @@ func InjectSystemPrompt(body []byte, prompt string) ([]byte, bool) {
 		} else {
 			req["instructions"] = prompt
 		}
-		out, _ := json.Marshal(req)
+		out, _ := json.Marshal(req, json.Deterministic(true))
 		return out, true
 	}
 
@@ -137,7 +137,7 @@ func InjectSystemPrompt(body []byte, prompt string) ([]byte, bool) {
 			} else {
 				req["input"] = clone
 			}
-			out, _ := json.Marshal(req)
+			out, _ := json.Marshal(req, json.Deterministic(true))
 			return out, true
 		}
 	}
@@ -150,7 +150,7 @@ func InjectSystemPrompt(body []byte, prompt string) ([]byte, bool) {
 	} else {
 		req["input"] = newArr
 	}
-	out, _ := json.Marshal(req)
+	out, _ := json.Marshal(req, json.Deterministic(true))
 	return out, true
 }
 
@@ -193,7 +193,7 @@ func InjectSystemPromptClaude(body []byte, prompt string) ([]byte, bool) {
 		return body, false
 	}
 
-	out, err := json.Marshal(req)
+	out, err := json.Marshal(req, json.Deterministic(true))
 	if err != nil {
 		return body, false
 	}

@@ -88,7 +88,7 @@ func anthropicImageBlockToOpenAI(body []byte) ([]byte, int) {
 	if converted == 0 {
 		return body, 0
 	}
-	out, err := json.Marshal(m)
+	out, err := json.Marshal(m, json.Deterministic(true))
 	if err != nil {
 		return body, 0
 	}

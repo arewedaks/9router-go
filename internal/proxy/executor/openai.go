@@ -234,14 +234,54 @@ func sseStream(w http.ResponseWriter, upstream io.Reader, translate bool, startT
 			}
 			return err
 		}
-		return proxy.SSECopy(hw, upstream, flusher, func(chunk []byte) {
+		var capturedUsage *translator.OpenAIUsage
+		copyErr := proxy.SSECopy(hw, upstream, flusher, func(chunk []byte) {
 			if ttft != nil && *ttft == 0 {
 				*ttft = time.Since(startTime).Milliseconds()
 			}
 			if buf != nil {
 				buf.Write(chunk)
 			}
+			// Fast path: only parse chunks that carry a "usage" object so we
+			// record real upstream prompt/completion/cached tokens in usageHistory
+			// instead of falling back to character-count estimates.
+			if bytes.Contains(chunk, []byte(`"usage"`)) {
+				for _, line := range bytes.Split(chunk, []byte("\n")) {
+					trimmed := bytes.TrimSpace(line)
+					if !bytes.HasPrefix(trimmed, []byte("data:")) {
+						continue
+					}
+					payload := bytes.TrimSpace(trimmed[5:])
+					if len(payload) == 0 || bytes.Equal(payload, []byte("[DONE]")) {
+						continue
+					}
+					if u := translator.ParseResponseUsage(payload); u != nil && (u.PromptTokens > 0 || u.CompletionTokens > 0 || u.GetCachedTokens() > 0) {
+						if capturedUsage == nil {
+							capturedUsage = &translator.OpenAIUsage{}
+						}
+						if u.PromptTokens > 0 {
+							capturedUsage.PromptTokens = u.PromptTokens
+						}
+						if u.CompletionTokens > 0 {
+							capturedUsage.CompletionTokens = u.CompletionTokens
+						}
+						if cached := u.GetCachedTokens(); cached > 0 {
+							capturedUsage.CachedTokens = cached
+						}
+						if u.CacheCreationInputTokens > 0 {
+							capturedUsage.CacheCreationInputTokens = u.CacheCreationInputTokens
+						}
+						if u.CompletionTokensDetails != nil {
+							capturedUsage.CompletionTokensDetails = u.CompletionTokensDetails
+						}
+					}
+				}
+			}
 		})
+		if capturedUsage != nil {
+			translator.SetUsage(ctx, capturedUsage)
+		}
+		return copyErr
 	}
 
 	sessionKey := fmt.Sprintf("stream-%d", time.Now().UnixNano())

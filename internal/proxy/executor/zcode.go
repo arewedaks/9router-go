@@ -270,7 +270,7 @@ func zcodeShapePlanBody(body []byte, sessionID, deviceID, accountUUID string) ([
 	if m["max_tokens"] == nil {
 		m["max_tokens"] = zcodeDefaultMaxTokens
 	}
-	return json.Marshal(m)
+	return marshalStable(m)
 }
 
 // zcodeResolveJWT returns the plan JWT for the request. The dashboard stores it

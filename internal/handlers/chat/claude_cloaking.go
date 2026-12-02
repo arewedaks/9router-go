@@ -87,7 +87,7 @@ func applyClaudeCloaking(body []byte, apiKey, sessionID string) []byte {
 				if t, ok := first["text"].(string); ok && strings.HasPrefix(t, "x-anthropic-billing-header:") {
 					// already injected
 					req["metadata"] = ensureMetadata(req["metadata"], generateFakeUserID(sessionID, apiKey))
-					out, err := json.Marshal(req)
+					out, err := json.Marshal(req, json.Deterministic(true))
 					if err != nil {
 						return body
 					}
@@ -108,7 +108,7 @@ func applyClaudeCloaking(body []byte, apiKey, sessionID string) []byte {
 
 	req["metadata"] = ensureMetadata(req["metadata"], generateFakeUserID(sessionID, apiKey))
 
-	out, err := json.Marshal(req)
+	out, err := json.Marshal(req, json.Deterministic(true))
 	if err != nil {
 		return body
 	}

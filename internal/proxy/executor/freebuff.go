@@ -469,7 +469,7 @@ func ForwardFreebuff(w http.ResponseWriter, req *Request) error {
 	}
 	parsedBody["codebuff_metadata"] = codebuffMeta
 
-	transformedBody, err := json.Marshal(parsedBody)
+	transformedBody, err := marshalStable(parsedBody)
 	if err != nil {
 		return fmt.Errorf("freebuff: marshal transformed body: %w", err)
 	}
@@ -537,7 +537,7 @@ func ForwardFreebuff(w http.ResponseWriter, req *Request) error {
 			sess = newSess
 			codebuffMeta["freebuff_instance_id"] = sess.InstanceID
 			parsedBody["codebuff_metadata"] = codebuffMeta
-			if tb, err := json.Marshal(parsedBody); err == nil {
+			if tb, err := marshalStable(parsedBody); err == nil {
 				transformedBody = tb
 				resp, err = doChat(transformedBody)
 				if err != nil {

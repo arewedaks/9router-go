@@ -99,7 +99,7 @@ func TrimImagesToLimit(body []byte, limit int) ([]byte, int) {
 		msg["content"] = kept
 	}
 
-	out, err := json.Marshal(m)
+	out, err := json.Marshal(m, json.Deterministic(true))
 	if err != nil {
 		return body, 0
 	}

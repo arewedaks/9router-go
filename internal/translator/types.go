@@ -35,6 +35,7 @@ type OpenAIUsage struct {
 	PromptTokens             int                      `json:"prompt_tokens"`
 	CompletionTokens         int                      `json:"completion_tokens"`
 	CachedTokens             int                      `json:"cached_tokens"`
+	PromptCacheHitTokens     int                      `json:"prompt_cache_hit_tokens"`
 	CacheCreationInputTokens int                      `json:"cache_creation_input_tokens"`
 	PromptTokensDetails      *PromptTokensDetails     `json:"prompt_tokens_details,omitempty"`
 	CompletionTokensDetails  *CompletionTokensDetails `json:"completion_tokens_details,omitempty"`
@@ -53,6 +54,9 @@ func (u *OpenAIUsage) GetCachedTokens() int {
 	}
 	if u.PromptTokensDetails != nil && u.PromptTokensDetails.CachedTokens > 0 {
 		return u.PromptTokensDetails.CachedTokens
+	}
+	if u.PromptCacheHitTokens > 0 {
+		return u.PromptCacheHitTokens
 	}
 	return 0
 }

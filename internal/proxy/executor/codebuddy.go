@@ -440,7 +440,7 @@ func transformCodebuddyBody(body []byte) ([]byte, error) {
 		reqMap["messages"] = shaped
 	}
 
-	return json.Marshal(reqMap)
+	return marshalStable(reqMap)
 }
 
 // sseToOpenAIJSON re-aggregates OpenAI chat-completions SSE chunks into a

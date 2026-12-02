@@ -231,7 +231,7 @@ func buildResponsesBody(body []byte) ([]byte, string, error) {
 				}
 			}
 
-			out, err := json.Marshal(m)
+			out, err := marshalStable(m)
 			return out, cleanModel, err
 		}
 	}
@@ -442,7 +442,7 @@ func buildResponsesBody(body []byte) ([]byte, string, error) {
 		}
 	}
 
-	reqBody, err := json.Marshal(respReq)
+	reqBody, err := marshalStable(respReq)
 	return reqBody, cleanModel, err
 }
 
@@ -702,7 +702,7 @@ func InjectReasoningContent(body []byte, provider string) []byte {
 	}
 
 	reqMap["messages"] = msgs
-	newBody, err := json.Marshal(reqMap)
+	newBody, err := marshalStable(reqMap)
 	if err != nil {
 		return body
 	}

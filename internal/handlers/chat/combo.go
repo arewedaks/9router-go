@@ -483,7 +483,7 @@ func (h *ChatHandler) handleComboFallback(ctx context.Context, w http.ResponseWr
 				// comboName is what the client asked for — the /v1/models id the
 				// jailbreak toggle is keyed on. Arming the combo arms every leg.
 				ctx = h.applyJailbreak(ctx, upstreamBody, comboName)
-				upstreamJSON, err := json.Marshal(upstreamBody)
+				upstreamJSON, err := json.Marshal(upstreamBody, json.Deterministic(true))
 				if err != nil {
 					break
 				}
@@ -589,7 +589,7 @@ func (h *ChatHandler) handleMessagesComboFallback(ctx context.Context, w http.Re
 	var earliestRetryAfter string
 
 	// Auto-capability-switch: convert body to JSON for detection
-	bodyJSON, _ := json.Marshal(translatedReq)
+	bodyJSON, _ := json.Marshal(translatedReq, json.Deterministic(true))
 	// Connections that failed with a retryable status this request; remaining
 	// combo models must not re-select them (same account = same 429 quota).
 	var excludeIDs []string
@@ -675,7 +675,7 @@ func (h *ChatHandler) handleMessagesComboFallback(ctx context.Context, w http.Re
 				entryReq["model"] = modelInfo.Model
 				ctx = h.applyJailbreak(ctx, entryReq, comboName)
 
-				upstreamJSON, err := json.Marshal(entryReq)
+				upstreamJSON, err := json.Marshal(entryReq, json.Deterministic(true))
 				if err != nil {
 					break
 				}

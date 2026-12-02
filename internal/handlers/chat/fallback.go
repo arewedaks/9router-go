@@ -421,7 +421,7 @@ func (h *ChatHandler) tryForwardWithConnection(
 			var reqMap map[string]any
 			if err := json.Unmarshal(pipedBody, &reqMap); err == nil {
 				claudeToolMap = cloakClaudeTools(reqMap)
-				if out, err := json.Marshal(reqMap); err == nil {
+				if out, err := json.Marshal(reqMap, json.Deterministic(true)); err == nil {
 					pipedBody = out
 				}
 			}
@@ -728,7 +728,7 @@ func (h *ChatHandler) compressWithHeadroom(ctx context.Context, body []byte, cla
 	log.Info("headroom", tokensaver.FormatHeadroomLog(stats))
 
 	msgs[key] = compressed
-	rewritten, err := json.Marshal(msgs)
+	rewritten, err := json.Marshal(msgs, json.Deterministic(true))
 	if err != nil {
 		return body
 	}

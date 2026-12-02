@@ -79,7 +79,7 @@ func DropFields(body []byte, fields ...string) ([]byte, bool) {
 	if !changed {
 		return body, false
 	}
-	out, err := json.Marshal(m)
+	out, err := json.Marshal(m, json.Deterministic(true))
 	if err != nil {
 		return body, false
 	}

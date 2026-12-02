@@ -137,7 +137,7 @@ func (h *ChatHandler) handleSingleModel(ctx context.Context, w http.ResponseWrit
 	upstreamBody["model"] = modelInfo.Model
 	repairToolCallIDsInMap(upstreamBody)
 	ctx = h.applyJailbreak(ctx, upstreamBody, requestedModel)
-	upstreamJSON, err := json.Marshal(upstreamBody)
+	upstreamJSON, err := json.Marshal(upstreamBody, json.Deterministic(true))
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to marshal upstream request")
 		return
@@ -258,7 +258,7 @@ func (h *ChatHandler) HandleMessages(w http.ResponseWriter, r *http.Request) {
 
 	if len(modelInfo.ComboModels) > 0 {
 		if modelInfo.Strategy == "fusion" {
-			bodyJSON, err := json.Marshal(workingBody)
+			bodyJSON, err := json.Marshal(workingBody, json.Deterministic(true))
 			if err != nil {
 				handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to marshal request body")
 				return
@@ -278,7 +278,7 @@ func (h *ChatHandler) handleMessagesSingleModel(ctx context.Context, w http.Resp
 	requestedModel, _ := translatedReq["model"].(string)
 	translatedReq["model"] = modelInfo.Model
 	ctx = h.applyJailbreak(ctx, translatedReq, requestedModel)
-	finalBody, err := json.Marshal(translatedReq)
+	finalBody, err := json.Marshal(translatedReq, json.Deterministic(true))
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to marshal translated request")
 		return

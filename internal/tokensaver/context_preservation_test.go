@@ -101,3 +101,50 @@ func TestCompressMessages_DoesNotTruncateSystemOrUserTextBlocks(t *testing.T) {
 		t.Fatal("expected body to be untouched")
 	}
 }
+
+func TestTokenSaver_OutputIsByteDeterministicForPromptCache(t *testing.T) {
+	// Multiple top-level keys, nested tool schema properties, and tool output
+	// ensure map iteration order would diverge across runs without
+	// json.Deterministic(true), busting upstream prefix prompt caches.
+	bigTool := strings.Repeat("x", MinCompressSize+50)
+	body := []byte(`{
+		"model": "deepseek-v4.1-flash",
+		"stream": true,
+		"temperature": 0.2,
+		"max_tokens": 4096,
+		"tools": [{
+			"type": "function",
+			"function": {
+				"name": "read_file",
+				"description": "read a file",
+				"parameters": {
+					"type": "object",
+					"required": ["path"],
+					"properties": {
+						"path": {"type": "string", "description": "file path"},
+						"start": {"type": "integer", "description": "start line"},
+						"end": {"type": "integer", "description": "end line"},
+						"encoding": {"type": "string", "description": "charset"}
+					}
+				}
+			}
+		}],
+		"messages": [
+			{"role": "system", "content": "You are a coding assistant."},
+			{"role": "user", "content": "check file"},
+			{"role": "tool", "tool_call_id": "t1", "content": "` + bigTool + `"}
+		]
+	}`)
+
+	run := func() string {
+		out, _ := CompressMessages(body)
+		out, _ = InjectSystemPrompt(out, PonytailFull)
+		return string(out)
+	}
+	first := run()
+	for i := 0; i < 20; i++ {
+		if got := run(); got != first {
+			t.Fatalf("iteration %d produced non-deterministic JSON (breaks upstream prompt cache)", i)
+		}
+	}
+}

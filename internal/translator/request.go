@@ -446,7 +446,7 @@ func TranslateClaudeToOpenAI(claudeBody []byte) ([]byte, error) {
 		}
 	}
 
-	out, err := json.Marshal(oreq)
+	out, err := json.Marshal(oreq, json.Deterministic(true))
 	if err != nil {
 		return nil, fmt.Errorf("marshal OpenAI request: %w", err)
 	}
@@ -627,7 +627,7 @@ func SanitizeClaudePassthrough(body []byte) []byte {
 	if !changed {
 		return body
 	}
-	if out, err := json.Marshal(req); err == nil {
+	if out, err := json.Marshal(req, json.Deterministic(true)); err == nil {
 		return out
 	}
 	return body
@@ -654,7 +654,7 @@ func DefaultClaudeToolType(body []byte) []byte {
 		}
 	}
 	if changed {
-		if out, err := json.Marshal(req); err == nil {
+		if out, err := json.Marshal(req, json.Deterministic(true)); err == nil {
 			return out
 		}
 	}
@@ -842,7 +842,7 @@ func AnchorClaudeCache(body []byte) []byte {
 	// 4. Budget guard: if already >= 4 markers, cap and return
 	if countCacheControlBlocks(req) >= 4 {
 		capCacheControlBlocks(req)
-		out, _ := json.Marshal(req)
+		out, _ := json.Marshal(req, json.Deterministic(true))
 		return out
 	}
 

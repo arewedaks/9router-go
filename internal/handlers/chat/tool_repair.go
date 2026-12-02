@@ -94,7 +94,7 @@ func repairToolCallIDsInJSON(body []byte) []byte {
 	}
 	if _, ok := m["messages"]; ok {
 		repairToolCallIDsInMap(m)
-		if out, err := json.Marshal(m); err == nil {
+		if out, err := json.Marshal(m, json.Deterministic(true)); err == nil {
 			return out
 		}
 	}

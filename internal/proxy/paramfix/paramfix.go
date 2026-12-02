@@ -142,7 +142,7 @@ func Apply(provider, model string, body []byte) []byte {
 	if !changed {
 		return body
 	}
-	out, err := json.Marshal(m)
+	out, err := json.Marshal(m, json.Deterministic(true))
 	if err != nil {
 		return body
 	}
