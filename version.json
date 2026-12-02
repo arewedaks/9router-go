@@ -1,5 +1,5 @@
 {
-  "latestVersion": "1.10.31",
+  "latestVersion": "1.10.32",
   "downloadUrl": "https://github.com/arewedaks/9router-go/releases/latest",
   "releaseNotes": "- fix(promptcache): do not cache overflowed or incomplete SSE streams (dad33b5)\n- chore(release): version.json -> v1.10.30 (db1540a)\n\n---\nUpdate from the dashboard (sidebar button) or run `9router-go --update`."
 }
