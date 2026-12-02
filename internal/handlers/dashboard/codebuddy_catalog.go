@@ -265,7 +265,7 @@ func (h *Handler) probeCodebuddyAgainstURL(ctx context.Context, baseURL, connID,
 		return out
 	}
 
-	client := h.httpClientForTest()
+	client := h.httpClientForTestConn(probeProvider, nil)
 	ctx, cancel := context.WithTimeout(ctx, connectionTestTimeout())
 	defer cancel()
 

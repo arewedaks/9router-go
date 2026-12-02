@@ -231,7 +231,14 @@ func (h *ChatHandler) getBestConnection(provider string, connectionID string, ex
 // A missing or unusable pool resolves to "", which callers treat as a direct
 // connection rather than an error.
 func (h *ChatHandler) resolveNoAuthProxyPoolID(provider string, strat db.ProviderStrategy) string {
-	if h.Repo == nil {
+	return resolveProxyPoolID(h.Repo, provider, strat)
+}
+
+// resolveProxyPoolID is resolveNoAuthProxyPoolID for callers outside this
+// package, so a dashboard probe inherits the same provider-level pool a chat
+// request does.
+func resolveProxyPoolID(repo *db.Repo, provider string, strat db.ProviderStrategy) string {
+	if repo == nil {
 		return ""
 	}
 	strategy := strings.TrimSpace(strat.RotateStrategy)
@@ -242,7 +249,7 @@ func (h *ChatHandler) resolveNoAuthProxyPoolID(provider string, strat db.Provide
 		return ""
 	}
 
-	eligible, err := h.Repo.EligibleProxyPoolIDs()
+	eligible, err := repo.EligibleProxyPoolIDs()
 	if err != nil {
 		log.Warn("proxy", "list proxy pools failed", "provider", provider, "error", err)
 		return ""
@@ -426,8 +433,37 @@ func (h *ChatHandler) GetClientForConnection(connData *ConnectionData) *http.Cli
 }
 
 func (h *ChatHandler) getClientForConnection(connData *ConnectionData) *http.Client {
+	return clientForConnection(h.Repo, h.Client, connData)
+}
+
+// ClientForConnection is the chat path's client builder for callers outside
+// this package — the dashboard's account test and quota probes. They have to
+// leave from the same egress a model call does: a pool that works for chat
+// otherwise shows a dead credential (or the host IP leaks) the moment the
+// operator tests or meters the row.
+//
+// provider matters only when the connection carries no pool of its own: the
+// provider-level pool from Proxy Routing is inherited, exactly as the chat path
+// inherits it.
+func ClientForConnection(repo *db.Repo, base *http.Client, provider string, connData *ConnectionData) *http.Client {
 	if connData == nil {
-		return h.Client
+		return base
+	}
+	if connData.ProxyPoolID == "" && repo != nil && provider != "" {
+		if settings, err := repo.GetSettings(); err == nil && settings != nil {
+			if strat, ok := settings.ProviderStrategies[provider]; ok {
+				inherited := *connData
+				inherited.ProxyPoolID = resolveProxyPoolID(repo, provider, strat)
+				connData = &inherited
+			}
+		}
+	}
+	return clientForConnection(repo, base, connData)
+}
+
+func clientForConnection(repo *db.Repo, base *http.Client, connData *ConnectionData) *http.Client {
+	if connData == nil {
+		return base
 	}
 
 	var proxyURLStr string
@@ -436,8 +472,8 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) *http.Cli
 	var pool *db.ProxyPool
 
 	// 1. Resolve from ProxyPool
-	if connData.ProxyPoolID != "" {
-		if p, err := h.Repo.GetProxyPool(connData.ProxyPoolID); err == nil && p != nil && p.IsActive {
+	if connData.ProxyPoolID != "" && repo != nil {
+		if p, err := repo.GetProxyPool(connData.ProxyPoolID); err == nil && p != nil && p.IsActive {
 			pool = p
 			proxyType = p.Type
 			strictProxy = p.StrictProxy
@@ -448,7 +484,7 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) *http.Cli
 	// to a live one instead of failing the request. Handled before the
 	// single-URL path below, which cannot fail over.
 	if pool != nil && len(pool.URLs) > 0 && !isRelayType(proxyType) {
-		return h.poolClient(pool)
+		return poolClientFor(base, pool)
 	}
 	if pool != nil {
 		proxyURLStr = pool.NextURL()
@@ -481,9 +517,9 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) *http.Cli
 		// Say it out loud so "why is my egress direct?" has an answer in the log.
 		if connData.ProxyPoolID != "" {
 			log.Warn("proxy", "configured pool not applied; request egresses directly",
-				"pool", connData.ProxyPoolID, "reason", proxyPoolSkipReason(h, connData.ProxyPoolID))
+				"pool", connData.ProxyPoolID, "reason", proxyPoolSkipReason(repo, connData.ProxyPoolID))
 		}
-		return h.Client
+		return base
 	}
 
 	parsedURL, err := url.Parse(proxyURLStr)
@@ -492,7 +528,7 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) *http.Cli
 		if strictProxy {
 			log.Error("proxy", "strict proxy enabled but proxy url invalid", "url", proxyURLStr)
 		}
-		return h.Client
+		return base
 	}
 
 	// Edge Relays rewrite the request URL and add x-relay headers per request,
@@ -530,7 +566,7 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) *http.Cli
 			}
 			client = &http.Client{
 				Transport: baseTransport,
-				Timeout:   h.Client.Timeout,
+				Timeout:   base.Timeout,
 			}
 			proxyClients[proxyURLStr] = client
 			return client
@@ -539,7 +575,7 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) *http.Cli
 
 	// For Edge Relays (vercel, cloudflare, deno), standard client is used because
 	// URL rewriting and x-relay headers are handled at request time.
-	return h.Client
+	return base
 }
 
 // isProxyScheme reports whether a URL scheme names a forward proxy this client
@@ -597,8 +633,11 @@ func isRelayType(proxyType string) bool {
 // The distinction matters: a missing pool row is a deleted pool, an inactive one
 // is a pool the health check failed (or that was paused), and an empty URL list
 // is a pool that was stored without addresses.
-func proxyPoolSkipReason(h *ChatHandler, poolID string) string {
-	pool, err := h.Repo.GetProxyPool(poolID)
+func proxyPoolSkipReason(repo *db.Repo, poolID string) string {
+	if repo == nil {
+		return "pool not found"
+	}
+	pool, err := repo.GetProxyPool(poolID)
 	if err != nil || pool == nil {
 		return "pool not found"
 	}

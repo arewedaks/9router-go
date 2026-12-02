@@ -72,6 +72,46 @@ func TestGetClientForConnection_ProxyPool(t *testing.T) {
 	}
 }
 
+// TestClientForConnection_InheritsProviderPool pins the exported builder the
+// dashboard probes use: a connection with no pool of its own leaves through the
+// provider's pool from Proxy Routing, and a row's own pool still wins.
+func TestClientForConnection_InheritsProviderPool(t *testing.T) {
+	database, cleanup := setupChatTestDB(t)
+	defer cleanup()
+	repo := db.NewRepo(database)
+
+	providerPool := seedPool(t, repo, "webshare", "http://ws.example.com:8080")
+	ownPool := seedPool(t, repo, "own", "http://own.example.com:8080")
+	setStrategy(t, database, "antigravity", map[string]any{"proxyPoolId": providerPool, "rotateStrategy": "none"})
+
+	base := &http.Client{}
+	for name, tc := range map[string]struct {
+		connData *ConnectionData
+		want     string
+	}{
+		"inherits provider pool": {&ConnectionData{}, "http://ws.example.com:8080"},
+		"own pool wins":          {&ConnectionData{ProxyPoolID: ownPool}, "http://own.example.com:8080"},
+	} {
+		client := ClientForConnection(repo, base, "antigravity", tc.connData)
+		transport, ok := client.Transport.(*poolTransport)
+		if !ok {
+			t.Fatalf("%s: got a direct client, want a pool transport", name)
+		}
+		inner, err := transport.transportFor(tc.want)
+		if err != nil {
+			t.Fatalf("%s: transportFor: %v", name, err)
+		}
+		req, _ := http.NewRequest("GET", "https://api.example.invalid/v1/models", nil)
+		proxyURL, err := inner.Proxy(req)
+		if err != nil {
+			t.Fatalf("%s: proxy resolve: %v", name, err)
+		}
+		if proxyURL == nil || proxyURL.String() != tc.want {
+			t.Errorf("%s: egress proxy = %v, want %s", name, proxyURL, tc.want)
+		}
+	}
+}
+
 // TestGetClientForConnection_ForwardProxyTypes pins the pool types that must
 // produce a proxied transport. "https" is the one that regressed: the editor
 // offers it next to "http", but the client builder classed it as an Edge Relay

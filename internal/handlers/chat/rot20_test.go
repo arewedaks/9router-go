@@ -39,7 +39,7 @@ func TestPoolTransportRotatesAllTwenty(t *testing.T) {
 
 	pool := &db.ProxyPool{ID: "twenty", IsActive: true, Type: "http", URLs: urls}
 	h := NewChatHandler(nil)
-	client := h.poolClient(pool)
+	client := poolClientFor(h.Client, pool)
 
 	// 20 requests: every entry exactly once.
 	for i := 0; i < n; i++ {
@@ -99,7 +99,7 @@ func TestPoolTransportSkipsDeadEntryAmongTwenty(t *testing.T) {
 
 	pool := &db.ProxyPool{ID: "twenty-dead", IsActive: true, Type: "http", URLs: urls}
 	h := NewChatHandler(nil)
-	client := h.poolClient(pool)
+	client := poolClientFor(h.Client, pool)
 
 	// Enough requests to hit the dead entry's position at least once.
 	for i := 0; i < 3*n; i++ {

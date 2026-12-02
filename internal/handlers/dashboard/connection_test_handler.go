@@ -13,6 +13,8 @@ import (
 	json "encoding/json/v2"
 
 	"9router/proxy/internal/db"
+	"9router/proxy/internal/handlers/chat"
+	"9router/proxy/internal/handlers/shared"
 	"9router/proxy/internal/log"
 	"9router/proxy/internal/models"
 	"9router/proxy/internal/providers"
@@ -65,6 +67,21 @@ func setProbeUserAgent(req *http.Request) {
 
 func (h *Handler) httpClientForTest() *http.Client {
 	return &http.Client{Timeout: connectionTestTimeout()}
+}
+
+// httpClientForTestConn is httpClientForTest leaving through the connection's
+// proxy pool (or the provider-level pool from Proxy Routing when the connection
+// carries none). A probe that egresses directly while a model call uses the
+// pool reports a dead credential — or a geo-block — for an account that works,
+// and it leaks the host IP the pool exists to hide.
+func (h *Handler) httpClientForTestConn(provider string, raw map[string]any) *http.Client {
+	var connData shared.ConnectionData
+	if raw != nil {
+		if buf, err := json.Marshal(raw); err == nil {
+			_ = json.Unmarshal(buf, &connData)
+		}
+	}
+	return chat.ClientForConnection(h.repo, h.httpClientForTest(), provider, &connData)
 }
 
 // connectionTestResult is the per-account outcome surfaced in the UI. It is a
@@ -320,7 +337,7 @@ func (h *Handler) probeOpenrouterConnection(ctx context.Context, raw map[string]
 		return out
 	}
 
-	client := h.httpClientForTest()
+	client := h.httpClientForTestConn(out.Provider, raw)
 	ctx, cancel := context.WithTimeout(ctx, connectionTestTimeout())
 	defer cancel()
 
@@ -429,7 +446,7 @@ func (h *Handler) refreshExpiredTokenForTest(ctx context.Context, conn *models.P
 		return testRefresh{}, nil
 	}
 
-	token, projectID, refreshed, err := oauth.RefreshStoredConnection(ctx, h.repo, h.httpClientForTest(), conn.ID, false)
+	token, projectID, refreshed, err := oauth.RefreshStoredConnection(ctx, h.repo, h.httpClientForTestConn(conn.Provider, raw), conn.ID, false)
 	if err != nil {
 		// Even on error the helper returns the best-known token; adopt it so a
 		// partially-successful refresh (token swapped but persist failed) is used.
@@ -526,7 +543,7 @@ func (h *Handler) probeAntigravityHosts() []string {
 // and classifies the response. Split out so tests can point at an httptest
 // server without mutating the global provider registry.
 func (h *Handler) probeAntigravityAgainstHosts(ctx context.Context, hosts []string, raw map[string]any, accessToken, userAgent string, body []byte, out connectionTestResult) connectionTestResult {
-	client := h.httpClientForTest()
+	client := h.httpClientForTestConn(out.Provider, raw)
 	var lastStatus int
 	var lastErrText string
 
@@ -747,7 +764,7 @@ func (h *Handler) probeGenericConnection(ctx context.Context, raw map[string]any
 		return out
 	}
 
-	client := h.httpClientForTest()
+	client := h.httpClientForTestConn(out.Provider, raw)
 	ctx, cancel := context.WithTimeout(ctx, connectionTestTimeout())
 	defer cancel()
 
@@ -865,7 +882,7 @@ func (h *Handler) probeCustomNodeConnection(ctx context.Context, nodeData *db.Pr
 		strings.HasPrefix(strings.ToLower(canonical), providers.CustomAnthropicPrefix) ||
 		strings.Contains(strings.ToLower(nodeData.APIType), "anthropic")
 
-	client := h.httpClientForTest()
+	client := h.httpClientForTestConn(out.Provider, nil)
 	ctx, cancel := context.WithTimeout(ctx, connectionTestTimeout())
 	defer cancel()
 

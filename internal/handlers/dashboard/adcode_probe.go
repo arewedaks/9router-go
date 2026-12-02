@@ -30,7 +30,7 @@ func (h *Handler) probeAdCodeConnection(ctx context.Context, raw map[string]any,
 		return out
 	}
 
-	client := h.httpClientForTest()
+	client := h.httpClientForTestConn(out.Provider, raw)
 	ctx, cancel := context.WithTimeout(ctx, connectionTestTimeout())
 	defer cancel()
 

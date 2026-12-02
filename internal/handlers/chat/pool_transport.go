@@ -233,9 +233,9 @@ func redactProxy(raw string) string {
 	return parsed.Host
 }
 
-// poolClient returns a client that rotates through every URL of pool and fails
-// over when one is unreachable.
-func (h *ChatHandler) poolClient(pool *db.ProxyPool) *http.Client {
+// poolClientFor returns a client that rotates through every URL of pool and
+// fails over when one is unreachable.
+func poolClientFor(base *http.Client, pool *db.ProxyPool) *http.Client {
 	key := "pool:" + pool.ID
 	proxyClientsMu.RLock()
 	client, ok := proxyClients[key]
@@ -244,15 +244,19 @@ func (h *ChatHandler) poolClient(pool *db.ProxyPool) *http.Client {
 		return client
 	}
 
-	base := http.DefaultTransport.(*http.Transport).Clone()
-	tr := newPoolTransport(pool, base)
+	baseTransport := http.DefaultTransport.(*http.Transport).Clone()
+	tr := newPoolTransport(pool, baseTransport)
 
 	proxyClientsMu.Lock()
 	defer proxyClientsMu.Unlock()
 	if client, ok := proxyClients[key]; ok {
 		return client
 	}
-	client = &http.Client{Transport: tr, Timeout: h.Client.Timeout}
+	timeout := time.Duration(0)
+	if base != nil {
+		timeout = base.Timeout
+	}
+	client = &http.Client{Transport: tr, Timeout: timeout}
 	proxyClients[key] = client
 	return client
 }

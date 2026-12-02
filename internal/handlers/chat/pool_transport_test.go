@@ -34,7 +34,7 @@ func TestPoolTransportFailsOverToLiveProxy(t *testing.T) {
 	}
 
 	h := NewChatHandler(nil)
-	client := h.poolClient(pool)
+	client := poolClientFor(h.Client, pool)
 
 	req, err := http.NewRequest(http.MethodPost, "http://upstream.invalid/v1/chat", strings.NewReader(`{"m":1}`))
 	if err != nil {
@@ -72,7 +72,7 @@ func TestPoolTransportRotatesAcrossEntries(t *testing.T) {
 
 	pool := &db.ProxyPool{ID: "rotate", IsActive: true, Type: "http", URLs: []string{a.URL, b.URL}}
 	h := NewChatHandler(nil)
-	client := h.poolClient(pool)
+	client := poolClientFor(h.Client, pool)
 
 	for i := 0; i < 4; i++ {
 		resp, err := client.Get("http://upstream.invalid/x")
@@ -100,7 +100,7 @@ func TestPoolTransportDoesNotRetryUnrewindableBody(t *testing.T) {
 		URLs: []string{"http://127.0.0.1:1", live.URL},
 	}
 	h := NewChatHandler(nil)
-	client := h.poolClient(pool)
+	client := poolClientFor(h.Client, pool)
 
 	req, err := http.NewRequest(http.MethodPost, "http://upstream.invalid/v1", io.NopCloser(strings.NewReader("x")))
 	if err != nil {
@@ -135,7 +135,7 @@ func TestPoolTransportFailsOverOnRateLimitedProxy(t *testing.T) {
 		URLs: []string{limited.URL, live.URL}}
 
 	h := NewChatHandler(nil)
-	client := h.poolClient(pool)
+	client := poolClientFor(h.Client, pool)
 
 	resp, err := client.Do(mustPost(t, `{"m":1}`))
 	if err != nil {
@@ -171,7 +171,7 @@ func TestPoolTransportSkipsCoolingProxy(t *testing.T) {
 	pool := &db.ProxyPool{ID: "cooloff", IsActive: true, Type: "http",
 		URLs: []string{limited.URL, live.URL}}
 	h := NewChatHandler(nil)
-	client := h.poolClient(pool)
+	client := poolClientFor(h.Client, pool)
 
 	// First request discovers the limit.
 	resp, err := client.Do(mustPost(t, `{"m":1}`))

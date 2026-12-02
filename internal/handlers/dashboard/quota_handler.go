@@ -10,6 +10,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"9router/proxy/internal/handlers/chat"
+	"9router/proxy/internal/handlers/shared"
 	"9router/proxy/internal/handlerutil"
 	"9router/proxy/internal/log"
 	"9router/proxy/internal/models"
@@ -77,7 +79,6 @@ func (h *Handler) HandleProviderQuota(w http.ResponseWriter, r *http.Request) {
 	// Sequential on purpose: quota endpoints are per-account and rate-limited,
 	// and this is an operator-initiated read of a handful of rows, not a hot
 	// path. Probing them in parallel is how an account gets throttled.
-	client := &http.Client{Timeout: quotaFetchTimeout}
 
 	// The client profile is a provider-wide setting, so it is read once here
 	// rather than per connection: a stale per-account value could disagree with
@@ -95,6 +96,11 @@ func (h *Handler) HandleProviderQuota(w http.ResponseWriter, r *http.Request) {
 			Provider:     c.Provider,
 			Name:         connectionDisplayName(c),
 		}
+
+		// The read leaves through the account's proxy pool, the same egress a
+		// model call spends from: a pool-only account otherwise reports an
+		// error to the panel while chat serves it fine.
+		client := h.quotaClientFor(c)
 
 		creds, ok := quotaCredentialsFor(c)
 		if !ok {
@@ -140,6 +146,20 @@ func (h *Handler) HandleProviderQuota(w http.ResponseWriter, r *http.Request) {
 		"provider":    canonical,
 		"connections": out,
 	})
+}
+
+// quotaClientFor builds the quota request client through the connection's proxy
+// pool (or the provider-level pool when the row carries none).
+func (h *Handler) quotaClientFor(c *models.ProviderConnection) *http.Client {
+	base := &http.Client{Timeout: quotaFetchTimeout}
+	if c == nil {
+		return base
+	}
+	var connData shared.ConnectionData
+	if c.Data != "" {
+		_ = json.Unmarshal([]byte(c.Data), &connData)
+	}
+	return chat.ClientForConnection(h.repo, base, c.Provider, &connData)
 }
 
 // quotaCredentialsFor assembles what a quota handler needs from a stored
