@@ -1,5 +1,5 @@
 {
-  "latestVersion": "1.10.32",
+  "latestVersion": "1.10.33",
   "downloadUrl": "https://github.com/arewedaks/9router-go/releases/latest",
-  "releaseNotes": "- chore: bump version to 1.10.32 (d5bd3d2)\n- fix(proxy): send account tests and quota reads through the pool (502a5d6)\n- fix(dashboard): probe socks5 pools with a real RFC 1928 handshake (36073e0)\n- feat(deepai): speak lane 8 with an attested check-in (b530b97)\n- fix(combo): laporkan alasan asli saat entri combo tanpa koneksi (04d2fc2)\n- chore(release): version.json -> v1.10.31 (0f8ba55)\n\n---\nUpdate from the dashboard (sidebar button) or run `9router-go --update`."
+  "releaseNotes": "- fix(dashboard): invalidate combo model catalog after model/combo mutations\n- chore(release): version.json -> v1.10.32"
 }
