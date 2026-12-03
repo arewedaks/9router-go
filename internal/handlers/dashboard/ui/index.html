@@ -8826,6 +8826,8 @@
       }
       setFormMsg("add-model-msg", `Added "${modelId}" under cache key "${data.cacheKey}".`, true);
       if (input) input.value = "";
+      // New model is an id in /v1/models; drop the picker's cached catalog.
+      comboModelCatalog = null;
       // Refresh so the new model appears in the list. Keep the Models tab open.
       setTimeout(() => openProviderDetail(providerId, true), 500);
     } catch (e) {
@@ -9253,6 +9255,9 @@
         openProviderDetail(providerId, true);
         return;
       }
+      // Provider models are ids in /v1/models too; the combo picker caches
+      // that catalog, so a removed model kept appearing in "Add Model".
+      comboModelCatalog = null;
     } catch (e) {
       console.error(e);
       openProviderDetail(providerId, true);
@@ -9505,6 +9510,8 @@
         });
         res.ok ? ok++ : fail++;
       }
+      // New imports are ids in /v1/models; drop the picker's cached catalog.
+      if (ok) comboModelCatalog = null;
       if (msg) {
         msg.innerText = `Imported ${ok} model(s)${fail ? `, ${fail} failed` : ""}.`;
         msg.className = fail ? "msg-err" : "msg-ok";
@@ -14006,6 +14013,9 @@ if (input) input.placeholder = "http://127.0.0.1:20128/auth-callback?code=…&st
       });
       if (!res.ok) throw new Error(await res.text());
       closeModal("combo-modal");
+      // Combo names are ids in /v1/models, so the picker's cached catalog is
+      // now stale — drop it or the next "Add Model" lists the old set.
+      comboModelCatalog = null;
       loadCombos();
     } catch(e) {
       toast("Failed to save combo: " + e.message, true);
@@ -14016,6 +14026,9 @@ if (input) input.placeholder = "http://127.0.0.1:20128/auth-callback?code=…&st
     if (!(await appConfirm("Delete this model combo alias?", { title: "Delete combo", okText: "Delete", danger: true }))) return;
     try {
       await api(`/api/dashboard/combos/${id}`, { method: "DELETE" });
+      // The deleted combo name stays in the picker's cached /v1/models catalog
+      // otherwise, so it kept appearing in "Add Model" after deletion.
+      comboModelCatalog = null;
       loadCombos();
     } catch(e) { toast(e.message, true); }
   }
