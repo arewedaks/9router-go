@@ -4,6 +4,7 @@ package providers
 var ProviderAliasMap = map[string]string{
 	"aai":            "assemblyai",
 	"ag":             "antigravity",
+	"agcpy":          "agy-acp",
 	"omr":            "omnirush",
 	"orush":          "omnirush",
 	"adc":            "adcode",

@@ -975,6 +975,14 @@ var KnownProviders = map[string]ProviderConfig{
 		// devin-cli is stored and then ignored.
 		NoAuth: true,
 	},
+	// agy-acp: no HTTP endpoint — the executor spawns the official agy CLI and
+	// speaks ACP over stdio. NoAuth because the credential is the CLI's own
+	// Google token, resolved per turn by the chat handler, not a connection key.
+	"agy-acp": {
+		BaseURL:    "agy-acp://acp/stdio",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+	},
 	"kilo-gateway": {
 		BaseURL:    "https://api.kilo.ai/api/gateway/chat/completions",
 		AuthHeader: "Authorization",

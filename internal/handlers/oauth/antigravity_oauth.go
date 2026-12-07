@@ -79,6 +79,7 @@ type antigravityPendingFlow struct {
 	verifier    string
 	profile     string
 	redirectURI string
+	provider    string // "antigravity" (default) or "agy-acp": which row the login writes
 	createdAt   time.Time
 }
 
@@ -138,9 +139,16 @@ func takeAntigravityFlow(state string) (antigravityPendingFlow, bool) {
 // The response carries everything the UI needs to open the consent screen and
 // to complete the exchange afterwards.
 func (h *OAuthHandler) HandleAntigravityAuthorize(w http.ResponseWriter, r *http.Request) {
-	cfg, ok := providers.KnownOAuthConfigs["antigravity"]
+	h.startGoogleAuthorize(w, r, "antigravity", "/oauth/antigravity/callback")
+}
+
+// startGoogleAuthorize builds the Google consent URL for one provider. Both
+// antigravity and agy-acp use the same consumer client; only the connection
+// row they eventually write differs.
+func (h *OAuthHandler) startGoogleAuthorize(w http.ResponseWriter, r *http.Request, provider, callbackPath string) {
+	cfg, ok := providers.KnownOAuthConfigs[provider]
 	if !ok || cfg.ClientID == "" {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "antigravity OAuth client not configured")
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, provider+" OAuth client not configured")
 		return
 	}
 
@@ -155,7 +163,7 @@ func (h *OAuthHandler) HandleAntigravityAuthorize(w http.ResponseWriter, r *http
 	// for a request whose Host header is unusable.
 	redirectURI := strings.TrimSpace(r.URL.Query().Get("redirectUri"))
 	if redirectURI == "" {
-		redirectURI = loopbackRedirectURI(r, "/oauth/antigravity/callback")
+		redirectURI = loopbackRedirectURI(r, callbackPath)
 	}
 
 	verifier := randomString(64)
@@ -166,6 +174,7 @@ func (h *OAuthHandler) HandleAntigravityAuthorize(w http.ResponseWriter, r *http
 		verifier:    verifier,
 		profile:     string(profile),
 		redirectURI: redirectURI,
+		provider:    provider,
 		createdAt:   time.Now(),
 	})
 
@@ -197,6 +206,13 @@ func (h *OAuthHandler) HandleAntigravityAuthorize(w http.ResponseWriter, r *http
 //
 // On success a provider connection is created and returned.
 func (h *OAuthHandler) HandleAntigravityExchange(w http.ResponseWriter, r *http.Request) {
+	h.finishGoogleExchange(w, r, "antigravity")
+}
+
+// finishGoogleExchange completes a Google authorization-code login and stores
+// the result as a connection row for provider. agy-acp lands here with its own
+// provider id, so the CLI lane and the HTTP lane never share rows.
+func (h *OAuthHandler) finishGoogleExchange(w http.ResponseWriter, r *http.Request, provider string) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
@@ -264,7 +280,7 @@ func (h *OAuthHandler) HandleAntigravityExchange(w http.ResponseWriter, r *http.
 		return
 	}
 
-	cfg := providers.KnownOAuthConfigs["antigravity"]
+	cfg := providers.KnownOAuthConfigs[provider]
 	redirectURI := strings.TrimSpace(req.RedirectURI)
 	if redirectURI == "" {
 		redirectURI = antigravityDefaultRedirectURI
@@ -281,7 +297,7 @@ func (h *OAuthHandler) HandleAntigravityExchange(w http.ResponseWriter, r *http.
 		return
 	}
 
-	name, email, projectID, err := h.saveAntigravityConnection(tokens, profile, req.Name, req.Replace)
+	name, email, projectID, err := h.saveAntigravityConnection(provider, tokens, profile, req.Name, req.Replace)
 	if err != nil {
 		var dup *DuplicateError
 		if errors.As(err, &dup) {
@@ -294,7 +310,7 @@ func (h *OAuthHandler) HandleAntigravityExchange(w http.ResponseWriter, r *http.
 	}
 
 	resp := map[string]any{
-		"provider":      "antigravity",
+		"provider":      provider,
 		"name":          name,
 		"clientProfile": string(profile),
 	}
@@ -315,6 +331,12 @@ func (h *OAuthHandler) HandleAntigravityExchange(w http.ResponseWriter, r *http.
 //
 // GET /oauth/antigravity/callback?code=...&state=...
 func (h *OAuthHandler) HandleAntigravityCallback(w http.ResponseWriter, r *http.Request) {
+	h.finishGoogleCallback(w, r)
+}
+
+// finishGoogleCallback closes the loopback redirect for whichever provider the
+// pending flow was started for (antigravity by default).
+func (h *OAuthHandler) finishGoogleCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if e := q.Get("error"); e != "" {
 		writeAntigravityCallbackPage(w, http.StatusBadRequest,
@@ -337,7 +359,11 @@ func (h *OAuthHandler) HandleAntigravityCallback(w http.ResponseWriter, r *http.
 		return
 	}
 
-	cfg := providers.KnownOAuthConfigs["antigravity"]
+	provider := flow.provider
+	if provider == "" {
+		provider = "antigravity"
+	}
+	cfg := providers.KnownOAuthConfigs[provider]
 	profile := antigravityClientProfile(flow.profile)
 	redirectURI := flow.redirectURI
 	if redirectURI == "" {
@@ -357,17 +383,17 @@ func (h *OAuthHandler) HandleAntigravityCallback(w http.ResponseWriter, r *http.
 		return
 	}
 
-	name, _, _, err := h.saveAntigravityConnection(tokens, profile, "", false)
+	name, _, _, err := h.saveAntigravityConnection(provider, tokens, profile, "", false)
 	if err != nil {
-		log.Error("oauth", "antigravity callback save failed", "error", err)
-		writeAntigravityCallbackPage(w, http.StatusInternalServerError,
-			"Save failed", "Signed in, but the connection could not be stored: "+err.Error())
+		log.Error("oauth", provider+" callback save failed", "error", err)
+		writeCallbackPage(w, http.StatusInternalServerError,
+			"Save failed", "Signed in, but the connection could not be stored: "+err.Error(), provider)
 		return
 	}
 
-	writeAntigravityCallbackPage(w, http.StatusOK,
+	writeCallbackPage(w, http.StatusOK,
 		"Account connected",
-		fmt.Sprintf("Added %q. You can close this tab and return to the dashboard.", name))
+		fmt.Sprintf("Added %q. You can close this tab and return to the dashboard.", name), provider)
 }
 
 // writeAntigravityCallbackPage renders a tiny self-contained status page so the
@@ -436,7 +462,7 @@ func htmlEscape(s string) string {
 // the stored connection name plus the enrichment values (email, project id)
 // callers may want to echo. Shared by the paste-back exchange and the loopback
 // callback so both paths write identical rows.
-func (h *OAuthHandler) saveAntigravityConnection(tokens *antigravityTokenPayload, profile providers.AntigravityClientProfile, requestedName string, replace bool) (name, email, projectID string, err error) {
+func (h *OAuthHandler) saveAntigravityConnection(provider string, tokens *antigravityTokenPayload, profile providers.AntigravityClientProfile, requestedName string, replace bool) (name, email, projectID string, err error) {
 	// Best-effort enrichment: email for the label, project id for chat. Neither
 	// is fatal — the connection works and the project is discovered lazily.
 	email = fetchAntigravityEmail(tokens.AccessToken)
@@ -450,7 +476,7 @@ func (h *OAuthHandler) saveAntigravityConnection(tokens *antigravityTokenPayload
 		name = "Antigravity account"
 	}
 
-	connID := "antigravity-oauth-" + randomString(12)
+	connID := provider + "-oauth-" + randomString(12)
 	data := map[string]any{
 		"accessToken": tokens.AccessToken,
 		"providerSpecificData": map[string]any{
@@ -473,21 +499,21 @@ func (h *OAuthHandler) saveAntigravityConnection(tokens *antigravityTokenPayload
 
 	// Reject a re-login of an already-connected account unless the caller asked to
 	// replace it. Antigravity identity is the Google account email.
-	candidate := IdentityForProvider("antigravity", tokens.AccessToken, email)
-	dup, derr := h.FindDuplicateConnection("antigravity", candidate)
+	candidate := IdentityForProvider(provider, tokens.AccessToken, email)
+	dup, derr := h.FindDuplicateConnection(provider, candidate)
 	if derr != nil {
 		return "", email, projectID, fmt.Errorf("duplicate check: %w", derr)
 	}
 	if dup != nil {
 		if !replace {
-			logDuplicateSuppressed("antigravity", dup)
+			logDuplicateSuppressed(provider, dup)
 			return "", email, projectID, dup
 		}
 		if err := h.replaceConnectionTokens(dup.ExistingConnID, name, data); err != nil {
 			return "", email, projectID, fmt.Errorf("replace connection: %w", err)
 		}
 		log.Info("oauth", "duplicate account re-login refreshed existing connection",
-			"provider", "antigravity", "conn", dup.ExistingConnID, "identity", dup.Identity.Label())
+			"provider", provider, "conn", dup.ExistingConnID, "identity", dup.Identity.Label())
 		return name, email, projectID, nil
 	}
 
@@ -503,7 +529,7 @@ func (h *OAuthHandler) saveAntigravityConnection(tokens *antigravityTokenPayload
 	// which is what made tempeduai9@gmail.com look like it was never used.
 	// Email is stored too: the label needs it, and the column stayed NULL for
 	// OAuth-created rows while VansRouter-created rows had it populated.
-	priority, perr := h.Repo.NextConnectionPriority("antigravity")
+	priority, perr := h.Repo.NextConnectionPriority(provider)
 	if perr != nil {
 		return "", "", "", fmt.Errorf("rank connection: %w", perr)
 	}
@@ -512,8 +538,8 @@ func (h *OAuthHandler) saveAntigravityConnection(tokens *antigravityTokenPayload
 		emailArg = email
 	}
 	if _, err := h.Repo.RawDB().Exec(
-		`INSERT INTO providerConnections (id, provider, authType, name, email, priority, isActive, data, createdAt, updatedAt) VALUES (?, 'antigravity', 'oauth', ?, ?, ?, 1, ?, ?, ?)`,
-		connID, name, emailArg, priority, string(raw), now, now,
+		`INSERT INTO providerConnections (id, provider, authType, name, email, priority, isActive, data, createdAt, updatedAt) VALUES (?, ?, 'oauth', ?, ?, ?, 1, ?, ?, ?)`,
+		connID, provider, name, emailArg, priority, string(raw), now, now,
 	); err != nil {
 		return "", "", "", fmt.Errorf("save connection: %w", err)
 	}

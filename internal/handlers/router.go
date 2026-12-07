@@ -132,6 +132,10 @@ func SetupRoutes(r interface {
 	r.Get("/api/oauth/antigravity/authorize", oauthH.HandleAntigravityAuthorize)
 	r.Post("/api/oauth/antigravity/exchange", oauthH.HandleAntigravityExchange)
 
+	// agy-acp: same Google client, its own connection rows (agcpy- prefix).
+	r.Get("/api/oauth/agy-acp/authorize", oauthH.HandleAGYACPAuthorize)
+	r.Post("/api/oauth/agy-acp/exchange", oauthH.HandleAGYACPExchange)
+
 	// CodeBuddy OAuth (device-auth handshake). Authorize starts the flow and
 	// returns {state, authUrl}; exchange is polled with that state until the
 	// operator approves. Stateless server-side, so it works headless.
@@ -288,8 +292,8 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) {
 	// whose PKCE verifier is held in this process's in-memory store.
 	oauthPublic := oauth.NewOAuthHandler(repo)
 	r.Get("/oauth/antigravity/callback", oauthPublic.HandleAntigravityCallback)
+	r.Get("/oauth/agy-acp/callback", oauthPublic.HandleAGYACPCallback)
 	r.Get("/oauth/gemini-cli/callback", oauthPublic.HandleGeminiCLICallback)
-
 
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(constants.HeaderContentType, constants.ContentTypeJSON)

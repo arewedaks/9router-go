@@ -51,11 +51,31 @@ type Request struct {
 	// COSY payload, not from the token: a per-request UUID is rejected with 403
 	// "Login expired". These come from the sign-in stored on the connection.
 	QoderIdentity QoderIdentity
+	// ACPCredentials resolves the OAuth token pair for ACP-style providers
+	// (agy-acp). Set by the chat handler, so the executor can reference or
+	// refresh an antigravity connection without owning the DB.
+	ACPCredentials func(ctx context.Context, connData map[string]any, connectionID string) (accessToken, refreshToken string, expiresAt time.Time, err error)
 	// ConnData carries provider-specific connection data (e.g. deviceId, sessionSeed, accountUUID).
 	ConnData map[string]any
 	// Leases is the cross-process coordination backend (free-pi session
 	// ownership). Nil means single-process mode: no sibling to coordinate with.
 	Leases LeaseStore
+}
+
+// markTTFT stamps the time-to-first-token on the first emitted chunk, once.
+// The usage recorder reads it into latency.ttft; a stream that never calls this
+// records TTFT as unseen (0), which renders as "— (non-stream)".
+func markTTFT(req *Request, startTime time.Time) {
+	if req == nil || req.TTFT == nil || *req.TTFT != 0 {
+		return
+	}
+	if startTime.IsZero() {
+		startTime = req.StartTime
+	}
+	if startTime.IsZero() {
+		startTime = time.Now()
+	}
+	*req.TTFT = time.Since(startTime).Milliseconds()
 }
 
 // Executor forwards a request upstream and writes the response.

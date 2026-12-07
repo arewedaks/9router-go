@@ -475,6 +475,7 @@ func (h *ChatHandler) tryForwardWithConnection(
 			PerchWorkspaceID: connData.PerchWorkspaceID,
 			ZedUserID:        connData.ZedUserID,
 			QoderIdentity:    qoderIdentity,
+			ACPCredentials:   h.resolveACPCredentials,
 			ConnData:         connPSD,
 			Leases:           h.leases,
 		})
@@ -507,6 +508,7 @@ func (h *ChatHandler) tryForwardWithConnection(
 					StartTime:      start,
 					TTFT:           &metrics.TTFT,
 					ConnData:       connPSD,
+					ACPCredentials: h.resolveACPCredentials,
 				})
 			} else if providerCfg.IsGeminiNative() {
 				fwdErr = h.forwardGeminiNativeRequest(ctx, w, provider, providerCfg, apiKey, connectionID, pipedBody, isStream, translateResponse, metrics)

@@ -79,6 +79,8 @@ func RegisterAll() {
 	Register("bazaarlink", func() Executor { return ForwardOpenAI })
 	Register("bluesminds", func() Executor { return ForwardOpenAI })
 	Register("devin-cli", func() Executor { return ForwardOpenAI })
+	// agy-acp drives the local agy CLI over ACP (stdio), not an HTTP endpoint.
+	Register("agy-acp", func() Executor { return ForwardAGYACP })
 	Register("freebuff", func() Executor { return ForwardFreebuff })
 	// free-pi cannot ride the shared passthrough: it must set two per-account
 	// headers (x-session-id, x-client-version) that the registry's static map

@@ -8327,7 +8327,7 @@
     // nesting depth grew with the count. Each entry lists the ids and aliases it
     // answers to.
     const OAUTH_PANELS = [
-      { ids: ["antigravity", "agy"], render: p => oauthPanelHtml(p) },
+      { ids: ["antigravity", "agy", "agy-acp", "agcpy"], render: p => oauthPanelHtml(p) },
       { ids: ["codebuddy-cn", "cbcn", "codebuddy-intl", "cbai", "workbuddy", "wb"], render: p => codebuddyOAuthPanelHtml(p) },
       { ids: ["github", "gh", "copilot"], render: () => githubOAuthPanelHtml() },
       { ids: ["cline", "cl", "clinepass", "cp"], render: p => clineOAuthPanelHtml(p) },
@@ -9532,11 +9532,16 @@
   // loopback redirect never resolves, so the operator pastes the callback URL
   // back into the panel instead of relying on the browser reaching us.
   function oauthPanelHtml(providerId) {
+    // agy-acp borrows the same Google client; only the callback path and the
+    // product named in the copy differ.
+    const agyAcp = providerId === "agy-acp" || providerId === "agcpy";
+    const cbPath = agyAcp ? "agy-acp" : "antigravity";
+    const product = agyAcp ? "Antigravity CLI" : "Antigravity";
     return `
       <div class="add-form oauth-form">
         <div class="add-form-title"><span class="msym">passkey</span>Add via Google OAuth</div>
         <div style="font-size:0.72rem; color:var(--muted); margin-bottom:8px;">
-          Sign in with the Google account that owns the Antigravity subscription.
+          Sign in with the Google account that owns the ${product} subscription.
           If this page is served on this machine, the account is added automatically after you approve.
           On a remote/headless server, copy the full <code>localhost</code> address bar URL and paste it below.
         </div>
@@ -9552,7 +9557,7 @@
         <div id="oauth-step2" style="display:none; margin-top:10px;">
           <label class="field-label">Callback URL (or raw code)</label>
           <div class="auth-add">
-            <input type="text" id="oauth-callback" placeholder="http://localhost:20128/oauth/antigravity/callback?code=...">
+            <input type="text" id="oauth-callback" placeholder="http://localhost:20128/oauth/${cbPath}/callback?code=...">
             <button class="btn btn-primary" onclick="finishAntigravityOAuth('${providerId}')">Finish</button>
           </div>
         </div>
@@ -9566,13 +9571,14 @@
   async function startAntigravityOAuth(providerId) {
     // The client profile is provider-wide, so a new account inherits whatever the
     // header dropdown is set to rather than asking again here.
-    const profile = antigravityProfileValue();
+    // agy-acp is the CLI lane, so it signs in with the cli client profile.
+    const profile = providerId === "agy-acp" || providerId === "agcpy" ? "cli" : antigravityProfileValue();
     const msg = document.getElementById("oauth-msg");
     msg.style.color = "var(--muted)";
     msg.textContent = "Requesting authorization URL…";
 
     try {
-      const res = await api("/api/oauth/antigravity/authorize?profile=" + encodeURIComponent(profile));      const data = await res.json();
+      const res = await api(`/api/oauth/${encodeURIComponent(providerId)}/authorize?profile=` + encodeURIComponent(profile));      const data = await res.json();
       if (!res.ok) {
         msg.style.color = "var(--danger)";
         msg.textContent = errorMessage(data, res.status);
@@ -9647,7 +9653,7 @@
     msg.style.color = "var(--muted)";
     msg.textContent = "Exchanging code…";
     const send = async (extra) => {
-      const res = await api("/api/oauth/antigravity/exchange", {
+      const res = await api(`/api/oauth/${encodeURIComponent(providerId)}/exchange`, {
         method: "POST",
         body: JSON.stringify(Object.assign({}, body, extra || {})),
       });
