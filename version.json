@@ -1,5 +1,5 @@
 {
   "latestVersion": "1.10.34",
   "downloadUrl": "https://github.com/arewedaks/9router-go/releases/latest",
-  "releaseNotes": "- chore: bump version to 1.10.33 (30fe78d)\n- fix(dashboard): invalidate combo model catalog after model/combo mutations (8dae4ba)\n- chore(release): version.json -> v1.10.32 (443df36)\n\n---\nUpdate from the dashboard (sidebar button) or run `9router-go --update`."
+  "releaseNotes": "- chore: bump version to 1.10.34 (7999fb0)\n- fix(deepai): speak lane 9 and hold the system prompt in long sessions (913fe6c)\n- feat(agy-acp): serve the Antigravity CLI over ACP as a provider (7b60c06)\n- chore(scripts): add oc_probe for opencode free-lane UA/session/token matrix (22e7dbb)\n- fix(opencode): egress the free lane through the configured proxy pool (537ddc5)\n- chore(release): version.json -> v1.10.33 (2b61f6b)\n\n---\nUpdate from the dashboard (sidebar button) or run `9router-go --update`."
 }
