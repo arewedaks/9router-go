@@ -34,6 +34,26 @@ func newPoolTransport(pool *db.ProxyPool, base *http.Transport) *poolTransport {
 	return &poolTransport{pool: pool, base: base.Clone()}
 }
 
+// ProxyForTarget resolves the pool entry a caller that builds its own transport
+// should dial for target. Without it the opencode free-lane stealth client could
+// not see the pool at all and egressed directly from the host, which upstream
+// treats differently from the operator's residential egress.
+func (t *poolTransport) ProxyForTarget(*url.URL) (string, bool) {
+	urls := t.pool.URLs
+	if len(urls) == 0 {
+		return "", false
+	}
+	start := int(t.cursor.Add(1)-1) % len(urls)
+	for i := 0; i < len(urls); i++ {
+		proxyURL := urls[(start+i)%len(urls)]
+		if db.ProxyCoolingDown(proxyURL) {
+			continue
+		}
+		return proxyURL, true
+	}
+	return urls[start], true
+}
+
 func (t *poolTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	urls := t.pool.URLs
 	if len(urls) == 0 {

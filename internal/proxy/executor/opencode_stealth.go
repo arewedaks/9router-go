@@ -32,6 +32,7 @@ import (
 // from Go's net/http (or Node.js) are rejected with 403 FreeTierError.
 type opencodeStealthClient struct {
 	client tls_client.HttpClient
+	proxy  string
 }
 
 var (
@@ -162,39 +163,35 @@ func newOpencodeClientProfile() profiles.ClientProfile {
 
 // newOpencodeStealthClient constructs an HttpClient with proxy support and no redirects.
 func newOpencodeStealthClient(reference *http.Client) (*opencodeStealthClient, error) {
+	proxyURL := strings.TrimRight(opencodeProxyFrom(reference), "/")
 	options := []tls_client.HttpClientOption{
 		tls_client.WithTimeoutSeconds(120),
 		tls_client.WithClientProfile(newOpencodeClientProfile()),
 		tls_client.WithNotFollowRedirects(),
 	}
-	if proxyURL := opencodeProxyFrom(reference); proxyURL != "" {
-		options = append(options, tls_client.WithProxyUrl(strings.TrimRight(proxyURL, "/")))
+	if proxyURL != "" {
+		options = append(options, tls_client.WithProxyUrl(proxyURL))
 	}
 	client, err := tls_client.NewHttpClient(tls_client.NewNoopLogger(), options...)
 	if err != nil {
 		return nil, fmt.Errorf("opencode: build stealth TLS client: %w", err)
 	}
-	return &opencodeStealthClient{client: client}, nil
+	return &opencodeStealthClient{client: client, proxy: proxyURL}, nil
 }
 
-// opencodeProxyFrom recovers the proxy configured in reference.Transport.
+// opencodeProxyFrom recovers the proxy the request is meant to egress through.
+// A pool client carries a *poolTransport, not a *http.Transport, so the lookup
+// goes through proxy.ProxyURLForTarget: reading only *http.Transport here made
+// the stealth client dial directly and silently ignore the configured pool.
 func opencodeProxyFrom(reference *http.Client) string {
 	if reference == nil {
-		return ""
-	}
-	transport, ok := reference.Transport.(*http.Transport)
-	if !ok || transport.Proxy == nil {
 		return ""
 	}
 	target, err := url.Parse("https://opencode.ai")
 	if err != nil {
 		return ""
 	}
-	proxyURL, err := transport.Proxy(&http.Request{URL: target})
-	if err != nil || proxyURL == nil {
-		return ""
-	}
-	return strings.TrimRight(proxyURL.String(), "/")
+	return proxy.ProxyURLForTarget(reference, target)
 }
 
 func getOpencodeStealthClient(reference *http.Client) (*opencodeStealthClient, error) {
@@ -282,7 +279,25 @@ func forwardOpencodeRequest(ctx context.Context, client *http.Client, cfg *provi
 	} else {
 		headers["Accept"] = "*/*"
 	}
+	// Say out loud which egress the free lane leaves through. A silently
+	// dropped pool is invisible in the request log — the request still answers
+	// 200 from the host's own address — but upstream rates that address
+	// differently, so the omission shows up only as unexplained gate refusals.
+	log.Info("opencode", "free lane egress", "proxy", opencodeEgressLabel(stealth))
 	return stealth.forward(ctx, cfg.BaseURL, headers, body)
+}
+
+// opencodeEgressLabel names the stealth client's egress without leaking proxy
+// credentials into the log.
+func opencodeEgressLabel(s *opencodeStealthClient) string {
+	if s == nil || s.proxy == "" {
+		return "direct"
+	}
+	u, err := url.Parse(s.proxy)
+	if err != nil || u.Host == "" {
+		return "proxied"
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 // opencodePlainHTTP reports whether the stealth stack is turned off via environment variable.

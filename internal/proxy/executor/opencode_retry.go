@@ -1,65 +1,88 @@
 package executor
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 
-	"9router/proxy/internal/providers"
 	"9router/proxy/internal/proxy"
 )
 
-// forwardOpenCodeRotating wraps a ForwardOpencode request with session rotation.
-// When the free-tier gate reports FreeUsageLimitError, it expires the stable session
-// that just failed and installs a freshly minted one via the install hook, then retries.
+// Gate tokens the OpenCode free lane answers with. Matched as tokens, not
+// prose: the message has been reworded before.
+const (
+	openCodeUsageLimitToken = "FreeUsageLimitError"
+	openCodeRefusalToken    = "FreeTierError"
+)
+
+// forwardOpenCodeRotating sends one free-lane request and, when the gate
+// refuses it on session grounds, rotates the upstream session and repeats once.
+//
+// The rotation has to happen on the response, not only on the error: the gate
+// answers 429 FreeUsageLimitError as an ordinary HTTP response, so a wrapper
+// that inspected only send()'s error never rotated and every later request on
+// that connection inherited the spent session. The retry goes back through send
+// (the stealth TLS path) rather than a plain HTTP replay: a plain replay drops
+// the Bun ClientHello and is refused with 403 FreeTierError even when the budget
+// is fine. It also re-resolves the proxy, so the retry can leave through a
+// different pool entry than the one that was refused.
 func forwardOpenCodeRotating(ctx context.Context, send func() (*http.Response, error),
-	sendDirect func() (*http.Response, error), rotate func()) (*http.Response, error) {
+	rotate func()) (*http.Response, error) {
 
 	resp, err := send()
-	if err == nil {
+	if err != nil {
+		var ue *proxy.UpstreamError
+		if !errors.As(err, &ue) || !isOpenCodeGateBody(ue.StatusCode, ue.Body) {
+			return nil, err
+		}
+		if rotate != nil {
+			rotate()
+		}
+		return send()
+	}
+	if !gateRefusalStatus(resp.StatusCode) {
 		return resp, nil
 	}
 
-	// Check for FreeUsageLimitError in the error
-	var ue *proxy.UpstreamError
-	if !errors.As(err, &ue) || ue.StatusCode != http.StatusTooManyRequests {
-		return nil, err
+	// Read and put the body back: a 429/403 that turns out not to be the gate's
+	// verdict must reach the caller exactly as upstream sent it.
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	resp.Body.Close()
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+	if readErr != nil || !isOpenCodeGateBody(resp.StatusCode, body) {
+		return resp, nil
 	}
+	resp.Body.Close()
 
-	bodyStr := string(ue.Body)
-	if !strings.Contains(bodyStr, "FreeUsageLimitError") {
-		return nil, err
-	}
-
-	// Rotate session: expire old, install fresh
 	if rotate != nil {
 		rotate()
 	}
-
-	// Retry with direct path (no relay)
-	resp2, err2 := sendDirect()
-	if err2 != nil {
-		return nil, err2
+	if ctx != nil {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		default:
+		}
 	}
-
-	return resp2, nil
+	return send()
 }
 
-// forwardOpencodeRequestDirect forwards an OpenCode request using plain HTTP client
-// (bypasses stealth TLS when needed).
-func forwardOpencodeRequestDirect(ctx context.Context, cfg *providers.ProviderConfig, apiKey string, body []byte, isStream bool) (*http.Response, error) {
-	headers := map[string]string{}
-	if !cfg.NoAuth {
-		headers["Authorization"] = "Bearer " + apiKey
+func gateRefusalStatus(status int) bool {
+	return status == http.StatusTooManyRequests || status == http.StatusForbidden
+}
+
+// isOpenCodeGateBody reports whether a 429/403 body carries a gate token: a
+// spent session budget (FreeUsageLimitError) or a refused request identity
+// (FreeTierError). Both mean the session this request travelled on is done; only
+// the identity refusal is terminal for the egress, and the caller still gets the
+// real error when the retry brings it back.
+func isOpenCodeGateBody(status int, body []byte) bool {
+	if !gateRefusalStatus(status) {
+		return false
 	}
-	for k, v := range cfg.StaticHeaders {
-		headers[k] = v
-	}
-	if isStream {
-		headers["Accept"] = "text/event-stream"
-	} else {
-		headers["Accept"] = "*/*"
-	}
-	return proxy.DoRequest(ctx, nil, "POST", cfg.BaseURL, headers, body)
+	s := string(body)
+	return strings.Contains(s, openCodeUsageLimitToken) || strings.Contains(s, openCodeRefusalToken)
 }

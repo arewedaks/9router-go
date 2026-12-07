@@ -631,8 +631,6 @@ func ForwardOpencode(w http.ResponseWriter, req *Request) error {
 		baseHeaders := cfg.StaticHeaders
 		resp, err := forwardOpenCodeRotating(ctx, func() (*http.Response, error) {
 			return forwardOpencodeRequest(ctx, req.Client, &cfg, apiKey, transformedBody, req.IsStream)
-		}, func() (*http.Response, error) {
-			return forwardOpencodeRequestDirect(ctx, &cfg, apiKey, transformedBody, req.IsStream)
 		}, rotateOpencodeStableSession(opencodeStableSessionKey(req, true), hint, func(session string) {
 			cfg.StaticHeaders = proxy.BuildOpenCodeHeaders(baseHeaders, session, req.IsStream)
 		}))
@@ -712,8 +710,6 @@ func ForwardOpencode(w http.ResponseWriter, req *Request) error {
 	baseHeaders := cfg.StaticHeaders
 	resp, err := forwardOpenCodeRotating(ctx, func() (*http.Response, error) {
 		return forwardOpencodeRequest(ctx, req.Client, &cfg, apiKey, body, true)
-	}, func() (*http.Response, error) {
-		return forwardOpencodeRequestDirect(ctx, &cfg, apiKey, body, true)
 	}, rotateOpencodeStableSession(opencodeStableSessionKey(req, true), hint, func(session string) {
 		cfg.StaticHeaders = proxy.BuildOpenCodeHeaders(baseHeaders, session, true)
 	}))
