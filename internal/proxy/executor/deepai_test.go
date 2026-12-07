@@ -50,7 +50,7 @@ func TestForwardDeepAI_InjectsLaneHeaders(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
-	if got := gotHeaders.Get("X-DeepAI-Code-Theos"); got != "8" {
+	if got := gotHeaders.Get("X-DeepAI-Code-Theos"); got != deepAILaneVersion {
 		t.Errorf("X-DeepAI-Code-Theos = %q, want 8 (lane 8)", got)
 	}
 	if got := gotHeaders.Get(DeepAIInstanceHeader); got != deepAIInstanceID {
@@ -78,7 +78,7 @@ func TestApplyDeepAIHeaders_DefaultModel(t *testing.T) {
 	if got["model"] != DeepAIDefaultModel {
 		t.Errorf("model = %v, want %s", got["model"], DeepAIDefaultModel)
 	}
-	if cfg.StaticHeaders["X-DeepAI-Code-Theos"] != "8" {
+	if cfg.StaticHeaders["X-DeepAI-Code-Theos"] != deepAILaneVersion {
 		t.Errorf("lane header not injected: %+v", cfg.StaticHeaders)
 	}
 	if cfg.StaticHeaders[DeepAIInstanceHeader] != deepAIInstanceID {
@@ -262,5 +262,43 @@ func TestForwardDeepAI_LaneRefusalSurfaces(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "auth_required") {
 		t.Errorf("refusal not surfaced through the error: %v", err)
+	}
+}
+
+// TestDeepAIInstructionNudge covers the mitigation for the lane's long-context
+// drift: past ~28k tokens a standing system rule is followed unreliably, so the
+// final user turn gets one reminder sentence — but never a tool-result turn and
+// never a small request.
+func TestDeepAIInstructionNudge(t *testing.T) {
+	big := strings.Repeat("x", deepAIInstructionNudgeAfterBytes)
+	build := func(lastRole string) *Request {
+		body := map[string]any{
+			"model": "deepseek-v4.1-flash",
+			"messages": []map[string]any{
+				{"role": "system", "content": "RULE: be terse."},
+				{"role": "user", "content": big},
+				{"role": lastRole, "content": "final"},
+			},
+		}
+		b, _ := json.Marshal(body)
+		return &Request{Body: b, ConnData: map[string]any{}}
+	}
+
+	req := build("user")
+	applyDeepAIInstructionNudge(req)
+	if !strings.Contains(string(req.Body), deepAIInstructionNudge) {
+		t.Fatalf("large request did not get the nudge")
+	}
+
+	req = build("tool")
+	applyDeepAIInstructionNudge(req)
+	if strings.Contains(string(req.Body), deepAIInstructionNudge) {
+		t.Fatalf("tool-result turn must not be rewritten")
+	}
+
+	small := &Request{Body: []byte(`{"model":"m","messages":[{"role":"system","content":"r"},{"role":"user","content":"hi"}]}`)}
+	applyDeepAIInstructionNudge(small)
+	if strings.Contains(string(small.Body), deepAIInstructionNudge) {
+		t.Fatalf("small request must pass through untouched")
 	}
 }

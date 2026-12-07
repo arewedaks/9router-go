@@ -33,7 +33,7 @@ import (
 //
 // Taken from the vendor client bundle (apps/server/dist/binCli-*.mjs, 0.3.55):
 //
-//	DEEPAI_LANE_HEADERS   = {X-DeepAI-Code-Theos:"8", X-DeepAI-Code-Instance:<16-byte hex, per process>}
+//	DEEPAI_LANE_HEADERS   = {X-DeepAI-Code-Theos:"9", X-DeepAI-Code-Instance:<16-byte hex, per process>}
 //	DEEPAI_CHECK_IN_HEADER= "X-DeepAI-Code-Check-In"   nonce from the last /theos
 //	DEEPAI_BEACON_HEADER  = "X-DeepAI-Code-Beacon"     "v=<ver>;up=<uptime>;pi=<0|1>;focus=<0|1>"
 //	DEEPAI_PROOF_HEADER   = "X-DeepAI-Code-Proof"

@@ -52,18 +52,81 @@ func ForwardDeepAI(w http.ResponseWriter, req *Request) error {
 		req.Config = &cfgCopy
 	}
 	applyDeepAIHeaders(req)
+	applyDeepAIInstructionNudge(req)
 	applyDeepAIProof(req.Ctx, req)
 	return ForwardOpenAI(w, req)
+}
+
+// DeepAI's lane attenuates the caller's system prompt as the conversation
+// grows. Measured against the live lane (2026-12-07, deepseek-v4.1-flash): a
+// standing rule placed in the system message is followed ~5/5 at 33k prompt
+// tokens, ~3/5 at 52k, and by ~99k the earliest turns are gone entirely
+// (a codeword planted at turn 2 was no longer recalled). The upstream reports
+// nothing — no error, no truncation flag — so a long harness session simply
+// "forgets" its instructions and its early history.
+//
+// One sentence in the final user message restores adherence in the same test
+// (5/5 at 52k), which is what this injects once the request is large enough to
+// be in the degraded band. The 100k regression is a hard upstream ceiling and
+// is NOT fixed here — beyond it the only cure is a smaller request.
+// ponytail: a single nudge, not a prompt rewrite; revisit if the vendor raises
+// the ceiling or if a client needs the nudge at a different threshold.
+const (
+	deepAIInstructionNudge = "Keep following your system instructions."
+	// ~28k tokens of English in one body; the degradation starts above ~33k.
+	deepAIInstructionNudgeAfterBytes = 110 << 10
+)
+
+func applyDeepAIInstructionNudge(req *Request) {
+	if len(req.Body) < deepAIInstructionNudgeAfterBytes {
+		return
+	}
+	var body map[string]any
+	if err := json.Unmarshal(req.Body, &body); err != nil {
+		return
+	}
+	msgs, ok := body["messages"].([]any)
+	if !ok || len(msgs) < 2 {
+		return
+	}
+	hasSystem := false
+	for _, m := range msgs {
+		if mm, ok := m.(map[string]any); ok && mm["role"] == "system" {
+			if s, _ := mm["content"].(string); strings.TrimSpace(s) != "" {
+				hasSystem = true
+			}
+			break
+		}
+	}
+	if !hasSystem {
+		return
+	}
+	// Only a trailing user turn is safe to extend: a trailing tool result means
+	// the model is mid tool loop, and rewriting it would corrupt the call.
+	last, ok := msgs[len(msgs)-1].(map[string]any)
+	if !ok || last["role"] != "user" {
+		return
+	}
+	content, _ := last["content"].(string)
+	if content == "" || strings.Contains(content, deepAIInstructionNudge) {
+		return
+	}
+	last["content"] = content + "\n\n" + deepAIInstructionNudge
+	if b, err := marshalStable(body); err == nil {
+		req.Body = b
+	}
 }
 
 // DeepAIDefaultModel is the managed default the IDE ships
 // (BUNDLED_DEEPAI_MODELS in the vendor bundle).
 const DeepAIDefaultModel = "glm-5.3-flash"
 
-// deepAILaneVersion is the billing lane this build speaks. DeepAI Code 0.3.55
-// moved it from "4" to "8"; lane 8 is attested (see deepai_lane.go) and the
-// server refuses an older lane with machine_required.
-const deepAILaneVersion = "8"
+// deepAILaneVersion is the billing lane this build speaks. DeepAI Code 0.3.58
+// ships lane "9" (DEEPAI_LANE_HEADERS in the released bundle). Measured against
+// the live lane at ~52k prompt tokens: lane 8 followed a standing system rule
+// 1/3 times, lane 9 3/3 — so the older lane is not just stale, it is the
+// degraded path. The server still accepts 8; it just behaves worse.
+const deepAILaneVersion = "9"
 
 // applyDeepAIHeaders injects the lane/machine headers and a default model. It
 // never fails the request: a missing machine id is normal on a host that exposes
