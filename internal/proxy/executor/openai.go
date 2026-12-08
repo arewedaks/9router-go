@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -36,8 +37,51 @@ func paramfixModel(req *Request) string {
 	return probe.Model
 }
 
+// injectStreamUsage adds stream_options.include_usage to an OpenAI chat body
+// that streams, so the upstream emits a final usage object.
+//
+// OpenAI (and every gateway that copies its defaults) sends no usage at all on
+// a streamed turn unless the caller asks, which is why usageHistory recorded
+// cached_tokens=0 for cache hits and estimated the prompt from character count.
+// Skipped when the body is not OpenAI chat (no messages), when the upstream
+// speaks Claude Messages (a field it would reject), or when the caller already
+// chose an option — a caller that sets include_usage=false gets what it asked.
+func injectStreamUsage(body []byte, upstreamClaude bool) ([]byte, bool) {
+	if len(body) == 0 || upstreamClaude {
+		return body, false
+	}
+	var m map[string]any
+	if json.Unmarshal(body, &m) != nil {
+		return body, false
+	}
+	if stream, ok := m["stream"].(bool); !ok || !stream {
+		return body, false
+	}
+	if _, ok := m["messages"]; !ok {
+		return body, false
+	}
+	if _, ok := m["stream_options"]; ok {
+		return body, false
+	}
+	m["stream_options"] = map[string]any{"include_usage": true}
+	out, err := json.Marshal(m)
+	if err != nil {
+		return body, false
+	}
+	return out, true
+}
+
 // ForwardOpenAI sends an OpenAI-format request and writes the response.
 func ForwardOpenAI(w http.ResponseWriter, req *Request) error {
+	// A streamed OpenAI turn carries no usage object unless the caller asks for
+	// one, and the OpenAI default is "do not ask". Every cache hit therefore
+	// logged cached_tokens=0 and the prompt count fell back to a character
+	// estimate, because the number never arrived. Asking here costs one field
+	// and paramfix drops it again if a strict gateway refuses it, so a provider
+	// that does not know the extension still serves the request.
+	var usageInjected bool
+	req.Body, usageInjected = injectStreamUsage(req.Body, req.UpstreamClaude)
+
 	// Single choke point for parameter corrections, matching 9Router's
 	// executors/default.js transformRequest. Every OpenAI-compatible provider
 	// passes through here, so a rule added to paramfix.Rules applies everywhere
@@ -51,6 +95,18 @@ func ForwardOpenAI(w http.ResponseWriter, req *Request) error {
 	// so there is no name to write a rule against. Repairing the response instead
 	// of predicting it covers every compatible node, including ones added later.
 	result := forwardWithParamRepair(req)
+	// A gateway that refuses the extension without naming it would otherwise
+	// fail the whole turn; stream_options is optional by definition, so a 400
+	// we could not attribute gets exactly one retry without it.
+	if result.err != nil && usageInjected {
+		var ue *proxy.UpstreamError
+		if errors.As(result.err, &ue) && ue.StatusCode == http.StatusBadRequest {
+			if dropped, changed := paramfix.DropFields(req.Body, "stream_options"); changed {
+				req.Body = dropped
+				result = forwardWithParamRepair(req)
+			}
+		}
+	}
 	if result.err != nil {
 		return fmt.Errorf("ForwardOpenAI upstream: %w", result.err)
 	}
