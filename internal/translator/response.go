@@ -19,6 +19,25 @@ func extractReasoningText(delta OpenAIDelta) string {
 	return ""
 }
 
+// claudeUsage renders accumulated OpenAI usage as the Anthropic usage object.
+// The cache counters are part of that object and are what a Claude client reads
+// to see a cache hit; emitting only input/output reported every hit as a miss.
+func claudeUsage(u *OpenAIUsage) map[string]any {
+	out := map[string]any{"input_tokens": 0, "output_tokens": 0}
+	if u == nil {
+		return out
+	}
+	out["input_tokens"] = u.PromptTokens
+	out["output_tokens"] = u.CompletionTokens
+	if cached := u.GetCachedTokens(); cached > 0 {
+		out["cache_read_input_tokens"] = cached
+	}
+	if u.CacheCreationInputTokens > 0 {
+		out["cache_creation_input_tokens"] = u.CacheCreationInputTokens
+	}
+	return out
+}
+
 func formatSSE(event map[string]any) string {
 	eventType, _ := event["type"].(string)
 	payload, err := json.Marshal(event)
@@ -399,10 +418,7 @@ func TranslateOpenAIToClaudeStreamSession(sessionKey string, openaiChunk []byte)
 				"content":       []any{},
 				"stop_reason":   nil,
 				"stop_sequence": nil,
-				"usage": map[string]any{
-					"input_tokens":  0,
-					"output_tokens": 0,
-				},
+				"usage":         claudeUsage(state.Usage),
 			},
 		})
 	}
@@ -553,14 +569,7 @@ func TranslateOpenAIToClaudeStreamSession(sessionKey string, openaiChunk []byte)
 		case "content_filter":
 			claudeStop = "refusal"
 		}
-		finalUsage := map[string]any{
-			"input_tokens":  0,
-			"output_tokens": 0,
-		}
-		if state.Usage != nil {
-			finalUsage["input_tokens"] = state.Usage.PromptTokens
-			finalUsage["output_tokens"] = state.Usage.CompletionTokens
-		}
+		finalUsage := claudeUsage(state.Usage)
 		results = append(results, map[string]any{
 			"type": "message_delta",
 			"delta": map[string]any{
@@ -661,14 +670,7 @@ func EnsureStreamClosedReason(sessionKey string, truncated bool) []byte {
 		})
 	}
 
-	finalUsage := map[string]any{
-		"input_tokens":  0,
-		"output_tokens": 0,
-	}
-	if state.Usage != nil {
-		finalUsage["input_tokens"] = state.Usage.PromptTokens
-		finalUsage["output_tokens"] = state.Usage.CompletionTokens
-	}
+	finalUsage := claudeUsage(state.Usage)
 	results = append(results, map[string]any{
 		"type": "message_delta",
 		"delta": map[string]any{
