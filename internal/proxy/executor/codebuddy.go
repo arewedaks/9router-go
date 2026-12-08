@@ -487,6 +487,12 @@ func sseToOpenAIJSON(raw []byte) ([]byte, bool) {
 		if first == nil {
 			first = chunk
 		}
+		// Usage arrives on its own final chunk, whose choices array is empty.
+		// Reading it after the choices guard dropped every cache figure the
+		// upstream reported (cached_tokens logged as 0 on every streamed turn).
+		if u, ok := chunk["usage"]; ok && u != nil {
+			usage = u
+		}
 		choices, _ := chunk["choices"].([]any)
 		if len(choices) == 0 {
 			continue
