@@ -137,10 +137,10 @@ func TestTranslateOpenAIToClaudeStream_EdgeCases(t *testing.T) {
 
 	t.Run("stop reason — length", func(t *testing.T) {
 		_, _ = TranslateOpenAIToClaudeStream([]byte(`{"id":"stop-length","model":"gpt-4o","choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":null}]}`))
-		out, err := TranslateOpenAIToClaudeStream([]byte(`{"id":"stop-length","model":"gpt-4o","choices":[{"index":0,"delta":{},"finish_reason":"length"}]}`))
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
+		_, _ = TranslateOpenAIToClaudeStream([]byte(`{"id":"stop-length","model":"gpt-4o","choices":[{"index":0,"delta":{},"finish_reason":"length"}]}`))
+		// The stop_reason now rides the close, because the terminal events wait
+		// for the usage chunk OpenAI sends after finish_reason.
+		out := EnsureStreamClosed("stop-length")
 		if !strings.Contains(string(out), `"stop_reason":"max_tokens"`) {
 			t.Errorf("expected max_tokens, got: %s", out)
 		}
@@ -148,10 +148,8 @@ func TestTranslateOpenAIToClaudeStream_EdgeCases(t *testing.T) {
 
 	t.Run("stop reason — stop", func(t *testing.T) {
 		_, _ = TranslateOpenAIToClaudeStream([]byte(`{"id":"stop-stop","model":"gpt-4o","choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":null}]}`))
-		out, err := TranslateOpenAIToClaudeStream([]byte(`{"id":"stop-stop","model":"gpt-4o","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`))
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
+		_, _ = TranslateOpenAIToClaudeStream([]byte(`{"id":"stop-stop","model":"gpt-4o","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`))
+		out := EnsureStreamClosed("stop-stop")
 		if !strings.Contains(string(out), `"stop_reason":"end_turn"`) {
 			t.Errorf("expected end_turn, got: %s", out)
 		}

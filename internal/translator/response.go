@@ -38,6 +38,28 @@ func claudeUsage(u *OpenAIUsage) map[string]any {
 	return out
 }
 
+// claudeTerminal builds the two closing events, using whatever usage has been
+// accumulated. Shared by the finish chunk and the usage-only chunk that follows
+// it, so both paths cannot drift.
+func claudeTerminal(state *StreamState) []map[string]any {
+	state.TerminalPending = false
+	stop := state.StopReason
+	if stop == "" {
+		stop = "end_turn"
+	}
+	return []map[string]any{
+		{
+			"type": "message_delta",
+			"delta": map[string]any{
+				"stop_reason":   stop,
+				"stop_sequence": nil,
+			},
+			"usage": claudeUsage(state.Usage),
+		},
+		{"type": "message_stop"},
+	}
+}
+
 func formatSSE(event map[string]any) string {
 	eventType, _ := event["type"].(string)
 	payload, err := json.Marshal(event)
@@ -424,6 +446,11 @@ func TranslateOpenAIToClaudeStreamSession(sessionKey string, openaiChunk []byte)
 	}
 
 	if len(chunk.Choices) == 0 {
+		// A usage-only chunk (what include_usage produces) closes a stream whose
+		// terminal events were held back waiting for exactly this number.
+		if state.TerminalPending {
+			results = append(results, claudeTerminal(state)...)
+		}
 		if len(results) > 0 {
 			var buf bytes.Buffer
 			for _, res := range results {
@@ -569,18 +596,15 @@ func TranslateOpenAIToClaudeStreamSession(sessionKey string, openaiChunk []byte)
 		case "content_filter":
 			claudeStop = "refusal"
 		}
-		finalUsage := claudeUsage(state.Usage)
-		results = append(results, map[string]any{
-			"type": "message_delta",
-			"delta": map[string]any{
-				"stop_reason":   claudeStop,
-				"stop_sequence": nil,
-			},
-			"usage": finalUsage,
-		})
-		results = append(results, map[string]any{
-			"type": "message_stop",
-		})
+		state.StopReason = claudeStop
+		// The blocks are closed now, but the terminal events wait for usage when
+		// the upstream has not reported any yet: OpenAI sends it in a chunk after
+		// this one, and closing here would hand the client 0/0 tokens.
+		if state.Usage == nil {
+			state.TerminalPending = true
+		} else {
+			results = append(results, claudeTerminal(state)...)
+		}
 		// NOTE: the state is intentionally left in the map here so callers can
 		// still read accumulated usage via GetStreamUsage(sessionKey) after the
 		// finish chunk. Cleanup is the caller's job via ClearStreamState (defer).
@@ -613,7 +637,7 @@ func EnsureStreamClosedReason(sessionKey string, truncated bool) []byte {
 	if !exists || state == nil {
 		return nil
 	}
-	if state.FinishReason != "" {
+	if state.FinishReason != "" && !state.TerminalPending {
 		return nil // Already cleanly closed
 	}
 
@@ -671,14 +695,19 @@ func EnsureStreamClosedReason(sessionKey string, truncated bool) []byte {
 	}
 
 	finalUsage := claudeUsage(state.Usage)
+	stop := state.StopReason
+	if stop == "" {
+		stop = "end_turn"
+	}
 	results = append(results, map[string]any{
 		"type": "message_delta",
 		"delta": map[string]any{
-			"stop_reason":   "end_turn",
+			"stop_reason":   stop,
 			"stop_sequence": nil,
 		},
 		"usage": finalUsage,
 	})
+	state.TerminalPending = false
 	results = append(results, map[string]any{
 		"type": "message_stop",
 	})

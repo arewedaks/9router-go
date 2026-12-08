@@ -20,7 +20,12 @@ type StreamState struct {
 	ToolCalls            map[int]ToolCallState
 	ToolArgBuffers       map[int]string
 	FinishReason         string
-	Usage                *OpenAIUsage
+	// TerminalPending holds message_delta/message_stop back until the usage-only
+	// chunk arrives: OpenAI reports usage AFTER finish_reason, so closing on the
+	// finish chunk shipped 0/0 to every Claude client.
+	TerminalPending bool
+	StopReason      string
+	Usage           *OpenAIUsage
 }
 
 // ToolCallState holds partial tool call info during streaming.
@@ -188,13 +193,14 @@ type ClaudeThinking struct {
 type ClaudeOutputConfig struct {
 	Effort string `json:"effort,omitempty"`
 }
+
 // ClaudeRequest is the full Claude /v1/messages request body.
 type ClaudeRequest struct {
-	Model       string          `json:"model"`
-	Messages    []ClaudeMessage `json:"messages"`
-	System      jsontext.Value  `json:"system,omitempty"`
-	Temperature *float64        `json:"temperature,omitempty"`
-	MaxTokens   *int            `json:"max_tokens,omitempty"`
+	Model        string              `json:"model"`
+	Messages     []ClaudeMessage     `json:"messages"`
+	System       jsontext.Value      `json:"system,omitempty"`
+	Temperature  *float64            `json:"temperature,omitempty"`
+	MaxTokens    *int                `json:"max_tokens,omitempty"`
 	Thinking     *ClaudeThinking     `json:"thinking,omitempty"`
 	OutputConfig *ClaudeOutputConfig `json:"output_config,omitempty"`
 	Tools        []ClaudeTool        `json:"tools,omitempty"`
