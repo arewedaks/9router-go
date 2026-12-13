@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -155,12 +156,79 @@ func FreePiSessionID(apiKey string) string {
 	return freePiSessionIDFor(apiKey, nil)
 }
 
+// free-pi binds a conversation to the x-session-id that opened it and refuses
+// a later request on that conversation from a different session: "This
+// conversation belongs to another user/session. Account rotation is not
+// allowed." Replaying under a fresh, derived session id is the documented way
+// out, so the step below is the number of rotations already spent on a base id.
+//
+// The map is process-local and bounded: it only has to outlive the retry that
+// reads it back, and an unbounded per-connection map is a leak.
+var (
+	freePiStepMu  sync.Mutex
+	freePiStepMap = map[string]int{}
+)
+
+const freePiSessionStepEntries = 256
+
+// freePiSessionVariant derives the step-th session id from a base one. Step 0
+// is the base itself, so a normal request is byte-identical to before.
+func freePiSessionVariant(base string, step int) string {
+	if step <= 0 {
+		return base
+	}
+	return uuid.NewSHA1(freePiSessionNamespace, []byte(base+":step:"+strconv.Itoa(step))).String()
+}
+
+// freePiCurrentSessionID returns the id currently assigned to a base one.
+func freePiCurrentSessionID(base string) string {
+	freePiStepMu.Lock()
+	step := freePiStepMap[base]
+	freePiStepMu.Unlock()
+	return freePiSessionVariant(base, step)
+}
+
+// freePiAdvanceSession spends the next rotation for a base id and returns it.
+func freePiAdvanceSession(base string) string {
+	freePiStepMu.Lock()
+	defer freePiStepMu.Unlock()
+	if _, ok := freePiStepMap[base]; !ok && len(freePiStepMap) >= freePiSessionStepEntries {
+		// Forget an arbitrary entry: steps are a retry hint, not durable state,
+		// and dropping the oldest-ish key is better than growing forever.
+		for k := range freePiStepMap {
+			delete(freePiStepMap, k)
+			break
+		}
+	}
+	freePiStepMap[base]++
+	return freePiSessionVariant(base, freePiStepMap[base])
+}
+
+// freePiClientVersionOverride returns an operator-pinned x-client-version, or
+// "". A pin is authoritative: it is sent verbatim, the live catalogue is not
+// consulted for it, and a 426 is surfaced instead of being retried, because
+// retrying would silently ignore the operator's explicit choice.
+//
+// Connection data wins over the environment so one account can be pinned
+// without restarting the process for every other one.
+func freePiClientVersionOverride(connData map[string]any) string {
+	if connData != nil {
+		if v, ok := connData["freePiClientVersionOverride"].(string); ok && strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+	}
+	return strings.TrimSpace(os.Getenv("FREEPI_CLIENT_VERSION"))
+}
+
 // freePiClientVersionFor returns the x-client-version to send.
 //
 // The server refuses clients below a minimum it publishes at GET
 // /client-version, so the value stored at login (the server's own `latest`) is
 // preferred over the compiled-in floor.
 func freePiClientVersionFor(connData map[string]any) string {
+	if pinned := freePiClientVersionOverride(connData); pinned != "" {
+		return pinned
+	}
 	stored := ""
 	if connData != nil {
 		if v, ok := connData["freePiClientVersion"].(string); ok {
@@ -177,7 +245,15 @@ func freePiClientVersionFor(connData map[string]any) string {
 	// message about a CLI the operator is not running. The catalogue endpoint is
 	// unauthenticated and cheap, so it is consulted (with a short cache) rather
 	// than trusted to a value frozen at login.
-	return newestVersion(providers.FreePiClientVersion, stored, freePiLiveClientVersion())
+	live := freePiLiveClientVersion()
+	version := newestVersion(providers.FreePiClientVersion, stored, live)
+	// Never claim to be a version newer than the one upstream published: the
+	// server knows `latest` and rejects anything it does not recognise. The
+	// floor still wins when the catalogue could not be read.
+	if live != "" && compareVersion(version, live) > 0 {
+		version = live
+	}
+	return version
 }
 
 // freePiLiveClientVersion returns the version /client-version currently
@@ -235,6 +311,15 @@ func freePiLiveClientVersion() string {
 
 // freePiVersionClient is a var so tests can point it at a local server.
 var freePiVersionClient = &http.Client{Timeout: 6 * time.Second}
+
+// freePiInvalidateLiveClientVersion drops the memo so the next resolution
+// re-reads /client-version. Used after a 426: the server just told us the value
+// we sent is below its minimum, so the cached answer is known to be stale.
+func freePiInvalidateLiveClientVersion() {
+	freePiVersionMu.Lock()
+	freePiVersionExpiry = time.Time{}
+	freePiVersionMu.Unlock()
+}
 
 // newestVersion returns the highest of the given dotted version strings,
 // ignoring blanks. Comparison is numeric per component, which is what free-pi

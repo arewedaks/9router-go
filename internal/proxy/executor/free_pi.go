@@ -70,17 +70,17 @@ func ForwardFreePi(w http.ResponseWriter, req *Request) error {
 	}
 
 	resp, err := freePiDoChat(ctx, client, req, state)
-	if err != nil {
-		// proxy.DoRequest returns any non-200 as an *UpstreamError, so the
-		// status is on the error rather than the response. That is also the
-		// reason this provider cannot ride executor.Default(): there the same
-		// status would never be inspected and a 409 would reach the client as a
-		// successful turn carrying an error body.
-		var ue *proxy.UpstreamError
-		if !errors.As(err, &ue) || ue.StatusCode != http.StatusConflict {
-			return err
-		}
 
+	// 409: too many sessions for this account. Decide whether a reset is
+	// permitted, do it at most once, retry once.
+	//
+	// proxy.DoRequest returns any non-200 as an *UpstreamError, so the status
+	// is on the error rather than the response. That is also the reason this
+	// provider cannot ride executor.Default(): there the same status would
+	// never be inspected and a 409 would reach the client as a successful turn
+	// carrying an error body.
+	var ue *proxy.UpstreamError
+	if err != nil && errors.As(err, &ue) && ue.StatusCode == http.StatusConflict {
 		code, _ := freePiErrorCode(ue.Body)
 		retried, retryErr := freePiResetAndRetry(ctx, client, req, state, code)
 		if retryErr != nil {
@@ -92,25 +92,74 @@ func ForwardFreePi(w http.ResponseWriter, req *Request) error {
 			// than a synthetic error the client cannot act on.
 			return ue
 		}
-		resp = retried
+		resp, err = retried, nil
 	}
 
-	forwardUpstreamResponseHeaders(w, resp.Header)
+	// 426: upstream raised its minimum after our value was resolved; the
+	// memoised /client-version answer can be minutes old. Re-read it and retry
+	// exactly once. A manual pin is surfaced as-is, because a retry would
+	// silently override the operator's explicit choice.
+	if err != nil && errors.As(err, &ue) && ue.StatusCode == http.StatusUpgradeRequired && freePiClientVersionOverride(req.ConnData) == "" {
+		code, _ := freePiErrorCode(ue.Body)
+		log.Warn("free-pi", "426 from upstream; refreshing client version",
+			"code", code, "account", state.AccountKey)
+		freePiInvalidateLiveClientVersion()
+		state.ClientVersion = freePiClientVersionFor(req.ConnData)
+		resp, err = freePiDoChat(ctx, client, req, state)
+	}
+
+	// Ownership refusal on the error path (403): the conversation was opened
+	// by another session id. Replay once on the SAME account with a rotated
+	// session; a second refusal is a real failure for the fallback layer.
+	if err != nil && errors.As(err, &ue) && providers.FreePiIsConversationOwnershipRefusal(string(ue.Body)) {
+		log.Warn("free-pi", "conversation owned by another session; replaying on a fresh one",
+			"account", state.AccountKey)
+		retried, retryErr := freePiReplayOnFreshSession(ctx, client, req, &state)
+		if retryErr != nil {
+			return retryErr
+		}
+		resp, err = retried, nil
+	}
+	if err != nil {
+		return err
+	}
 
 	if req.IsStream {
 		// Inspect the head of the body before it is wrapped for streaming.
 		//
-		// The ad gate answers a stream request with a plain JSON completion
-		// object, not SSE frames, and it must be caught here: once
-		// execSSEStream commits text/event-stream there is no way to report a
-		// failure, and the gate's instruction would be streamed to the client as
-		// the model's own output. The peek reads only the first bytes and hands
-		// them back, so a real stream passes through untouched.
+		// Two 200-shaped refusals arrive here as ordinary SSE: the ad gate
+		// (a plain JSON completion object, not SSE frames) and the ownership
+		// refusal (a notice delta followed by a zero-usage stop chunk). Both
+		// must be caught before execSSEStream commits text/event-stream,
+		// because after that there is no way to report a failure and the
+		// notice would be streamed as the model's own output. Each peek reads
+		// only the first bytes and hands them back, so a real stream passes
+		// through untouched.
+		if refusal, restored := freePiPeekOwnershipRefusal(resp.Body); refusal != "" {
+			log.Warn("free-pi", "conversation owned by another session (stream); replaying",
+				"account", state.AccountKey)
+			retried, retryErr := freePiReplayOnFreshSession(ctx, client, req, &state)
+			if retryErr != nil {
+				return retryErr
+			}
+			if retried == nil {
+				return freePiOwnershipRefusalError(refusal)
+			}
+			resp = retried
+			if refusal2, restored2 := freePiPeekOwnershipRefusal(resp.Body); refusal2 != "" {
+				return freePiOwnershipRefusalError(refusal2)
+			} else if restored2 != nil {
+				resp.Body = restored2
+			}
+		} else if restored != nil {
+			resp.Body = restored
+		}
 		if gate, restored := freePiPeekAdGate(resp.Body); gate != "" {
 			return freePiAdGateError(gate)
 		} else if restored != nil {
 			resp.Body = restored
 		}
+		forwardUpstreamResponseHeaders(w, resp.Header)
 		stallReader := proxy.NewStallReaderWithContext(ctx, resp.Body, 0, "free-pi")
 		defer func() { _ = stallReader.Close() }()
 		return execSSEStream(w, stallReader, req)
@@ -118,15 +167,36 @@ func ForwardFreePi(w http.ResponseWriter, req *Request) error {
 
 	defer func() { _ = resp.Body.Close() }()
 
-	// The ad gate arrives as a 200 whose body is the gate's instruction, so it
-	// has to be recognised here — before jsonResponse hands it to the client as
-	// if the model had said it. Reading the body is safe: the transport buffers
-	// it anyway for this non-streaming path, and the JSON is re-emitted from the
-	// bytes we already hold.
+	// The ad gate and the ownership refusal both arrive as a 200 whose body is
+	// the notice, so they have to be recognised here — before jsonResponse
+	// hands them to the client as if the model had said them. Reading the body
+	// is safe: the transport buffers it anyway for this non-streaming path, and
+	// the JSON is re-emitted from the bytes we already hold.
 	raw, readErr := io.ReadAll(resp.Body)
 	if readErr != nil {
 		return readErr
 	}
+	if refusal := freePiOwnershipRefusalBody(raw); refusal != "" {
+		log.Warn("free-pi", "conversation owned by another session; replaying",
+			"account", state.AccountKey)
+		retried, retryErr := freePiReplayOnFreshSession(ctx, client, req, &state)
+		if retryErr != nil {
+			return retryErr
+		}
+		if retried == nil {
+			return freePiOwnershipRefusalError(refusal)
+		}
+		retriedRaw, retryReadErr := io.ReadAll(retried.Body)
+		_ = retried.Body.Close()
+		if retryReadErr != nil {
+			return retryReadErr
+		}
+		if refusal2 := freePiOwnershipRefusalBody(retriedRaw); refusal2 != "" {
+			return freePiOwnershipRefusalError(refusal2)
+		}
+		resp, raw = retried, retriedRaw
+	}
+	forwardUpstreamResponseHeaders(w, resp.Header)
 	if gate := freePiAdGateBody(raw); gate != "" {
 		log.Warn("free-pi", "upstream paused the session pending an ad impression",
 			"account", state.AccountKey,
@@ -136,16 +206,23 @@ func ForwardFreePi(w http.ResponseWriter, req *Request) error {
 	return jsonResponseBody(ctx, w, raw, req.TranslateResp, req.ResponseBuf)
 }
 
+// freePiReplayOnFreshSession retries the same request on the same account with
+// the next derived session id. Returns (nil, nil) only when the upstream
+// answered with another ownership refusal shape we could not use.
+func freePiReplayOnFreshSession(ctx context.Context, client *http.Client, req *Request, state *freePiSessionState) (*http.Response, error) {
+	state.SessionID = freePiAdvanceSession(state.SessionBase)
+	return freePiDoChat(ctx, client, req, *state)
+}
+
 // freePiDoChat performs one upstream attempt with the free-pi header set.
 func freePiDoChat(ctx context.Context, client *http.Client, req *Request, state freePiSessionState) (*http.Response, error) {
 	// A fresh map per attempt: the registry's StaticHeaders are shared across
 	// every request in the process, so the two per-account headers must never
-	// be written into that map.
+	// be written into that map. Static headers go first so a stale operator
+	// override cannot resurrect a locked session by winning the last write.
 	headers := map[string]string{
-		"Authorization":    "Bearer " + req.APIKey,
-		"Content-Type":     "application/json",
-		"x-session-id":     state.SessionID,
-		"x-client-version": state.ClientVersion,
+		"Authorization": "Bearer " + req.APIKey,
+		"Content-Type":  "application/json",
 	}
 	if req.IsStream {
 		headers["Accept"] = "text/event-stream"
@@ -153,6 +230,8 @@ func freePiDoChat(ctx context.Context, client *http.Client, req *Request, state 
 	for k, v := range req.Config.StaticHeaders {
 		headers[k] = v
 	}
+	headers["x-session-id"] = state.SessionID
+	headers["x-client-version"] = state.ClientVersion
 	return proxy.DoRequest(ctx, client, http.MethodPost, req.Config.BaseURL, headers, req.Body)
 }
 
@@ -466,3 +545,131 @@ func freePiAdGateError(message string) error {
 	})
 	return &proxy.UpstreamError{StatusCode: http.StatusForbidden, Body: body}
 }
+
+// freePiOwnershipRefusalError reports a conversation claimed by another
+// session after the one replay the executor allows. The 403 keeps the status
+// the upstream uses for it, and the body keeps the provider's own wording.
+func freePiOwnershipRefusalError(message string) error {
+	body, _ := json.Marshal(map[string]any{
+		"error": map[string]any{
+			"code":    "conversation_owned",
+			"message": message,
+			"type":    "conversation_owned",
+		},
+	})
+	return &proxy.UpstreamError{StatusCode: http.StatusForbidden, Body: body}
+}
+
+// freePiOwnershipRefusalBody returns the refusal text when a non-streaming
+// body is the ownership notice rather than a completion, or "" otherwise.
+//
+// Like the ad gate, the refusal is a 200 whose assistant content is the
+// notice, with every billed token at zero. Requiring zero usage keeps a model
+// that happens to quote the notice from being mistaken for it.
+func freePiOwnershipRefusalBody(raw []byte) string {
+	if len(raw) == 0 || !providers.FreePiIsConversationOwnershipRefusal(string(raw)) {
+		return ""
+	}
+	var parsed struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+		Usage struct {
+			PromptTokens     json.Number `json:"prompt_tokens"`
+			CompletionTokens json.Number `json:"completion_tokens"`
+			TotalTokens      json.Number `json:"total_tokens"`
+		} `json:"usage"`
+	}
+	_ = json.Unmarshal(raw, &parsed)
+	for _, v := range []json.Number{parsed.Usage.PromptTokens, parsed.Usage.CompletionTokens, parsed.Usage.TotalTokens} {
+		if v != "" && v != "0" {
+			return ""
+		}
+	}
+	if len(parsed.Choices) > 0 {
+		if c := parsed.Choices[0].Message.Content; c != "" {
+			return c
+		}
+	}
+	var env struct {
+		Message string `json:"message"`
+		Error   struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal(raw, &env)
+	if env.Message != "" {
+		return env.Message
+	}
+	if env.Error.Message != "" {
+		return env.Error.Message
+	}
+	return providers.FreePiOwnershipRefusalMessages[0]
+}
+
+// freePiPeekOwnershipRefusal is the streaming counterpart: it reads a bounded
+// head of the body, checks it for the same refusal shape (notice text, usage
+// present and all zero), and hands the bytes back untouched when it is not one.
+//
+// The read stops early on generation evidence (any billed token), which is what
+// separates a real answer that quotes the notice from the notice itself.
+func freePiPeekOwnershipRefusal(body io.ReadCloser) (string, io.ReadCloser) {
+	buffered := bufio.NewReader(body)
+	buf := make([]byte, 0, 64<<10)
+	tmp := make([]byte, 4096)
+	for len(buf) < 64<<10 {
+		n, err := buffered.Read(tmp)
+		if n > 0 {
+			buf = append(buf, tmp[:n]...)
+			text := string(buf)
+			if freePiStreamShowsRealUsage(text) {
+				break
+			}
+			if providers.FreePiIsConversationOwnershipRefusal(text) && strings.Contains(text, `"usage"`) {
+				break
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	text := string(buf)
+	restored := &readCloserPair{Reader: io.MultiReader(bytes.NewReader(buf), buffered), Closer: body}
+	if !providers.FreePiIsConversationOwnershipRefusal(text) || freePiStreamShowsRealUsage(text) {
+		return "", restored
+	}
+	if !strings.Contains(text, `"usage"`) {
+		// No usage frame at all: unverifiable, leave it alone rather than risk
+		// converting a real answer into an error.
+		return "", restored
+	}
+	if m := reDeltaContent.FindStringSubmatch(text); m != nil {
+		for i := 1; i+1 < len(m); i += 2 {
+			if s := unquoteJSONString(m[i+1]); s != "" && providers.FreePiIsConversationOwnershipRefusal(s) {
+				_ = body.Close()
+				return s, nil
+			}
+		}
+	}
+	_ = body.Close()
+	return providers.FreePiOwnershipRefusalMessages[0], nil
+}
+
+// freePiStreamShowsRealUsage reports whether any usage frame in text bills a
+// token, which proves the model actually generated something.
+func freePiStreamShowsRealUsage(text string) bool {
+	for _, m := range reUsageTotals.FindAllStringSubmatch(text, -1) {
+		for _, v := range m[1:] {
+			if v != "" && v != "0" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// reDeltaContent captures every delta content string, so a refusal notice can
+// be reported verbatim without a second parse.
+var reDeltaContent = regexp.MustCompile(`"content":"((?:[^"\\]|\\.)*)"`)

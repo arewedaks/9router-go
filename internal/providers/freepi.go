@@ -166,3 +166,34 @@ func FreePiIsAdGate(text string) bool {
 	}
 	return false
 }
+
+// FreePiOwnershipRefusalMessages are how upstream refuses a conversation that
+// was opened by a different session id. free-pi binds a conversation to the
+// x-session-id that created it, so replaying it under another account's
+// session is refused regardless of how healthy both credentials are.
+//
+// The refusal is a property of the CONVERSATION, not of the account: the same
+// account serves any other conversation fine. Callers must therefore never
+// park the connection on it (no cooldown, no backoff), only move on.
+var FreePiOwnershipRefusalMessages = []string{
+	"belongs to another user/session",
+	"belongs to another account",
+	"account rotation is not allowed",
+	"conversation belongs to another",
+}
+
+// FreePiIsConversationOwnershipRefusal reports whether a body or error text is
+// that refusal. Phrase-based like FreePiIsAdGate, because the surrounding
+// wording is server-owned and changes between deploys.
+func FreePiIsConversationOwnershipRefusal(text string) bool {
+	if text == "" {
+		return false
+	}
+	lower := strings.ToLower(text)
+	for _, m := range FreePiOwnershipRefusalMessages {
+		if strings.Contains(lower, m) {
+			return true
+		}
+	}
+	return false
+}

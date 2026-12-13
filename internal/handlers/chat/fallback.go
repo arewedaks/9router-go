@@ -231,6 +231,14 @@ func (h *ChatHandler) lockConnectionOnUpstreamError(provider, model, connID stri
 		return 0
 	}
 
+	// Same reasoning for a conversation-ownership refusal: the account is
+	// healthy and will serve any other conversation, so a cooldown would take a
+	// working account out of rotation over a property of one conversation.
+	if ue.StatusCode == http.StatusForbidden && providers.FreePiIsConversationOwnershipRefusal(errorText) {
+		log.Warn("fallback", "conversation owned by another session: not locking the connection", "conn", connID, "provider", provider, "model", model)
+		return 0
+	}
+
 	classification := providers.ClassifyError(ue.StatusCode, errorText, h.Repo.GetConnectionBackoffLevel(connID))
 	cooldownSec := int((classification.CooldownMs + 999) / 1000) // ceil to seconds
 	// Precedence: Retry-After header > body-embedded reset time > classifier

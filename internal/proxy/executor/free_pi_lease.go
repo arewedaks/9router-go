@@ -76,6 +76,7 @@ func freePiMayReset(store LeaseStore, accountKey string) bool {
 // reset path share, so a retry re-sends exactly the same headers.
 type freePiSessionState struct {
 	AccountKey    string
+	SessionBase   string
 	SessionID     string
 	ClientVersion string
 	AutoReset     bool
@@ -86,9 +87,11 @@ type freePiSessionState struct {
 // credential and stored connection data.
 func newFreePiSessionState(apiKey string, connData map[string]any) freePiSessionState {
 	accountKey := freePiAccountKey(apiKey)
+	base := freePiSessionIDFor(apiKey, connData)
 	return freePiSessionState{
 		AccountKey:    accountKey,
-		SessionID:     freePiSessionIDFor(apiKey, connData),
+		SessionBase:   base,
+		SessionID:     freePiCurrentSessionID(base),
 		ClientVersion: freePiClientVersionFor(connData),
 		AutoReset:     freePiAutoResetEnabled(connData),
 	}
