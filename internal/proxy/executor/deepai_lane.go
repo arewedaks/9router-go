@@ -22,7 +22,7 @@ import (
 	"9router/proxy/internal/proxy"
 )
 
-// DeepAI lane 8 — the attested lane DeepAI Code 0.3.55 speaks.
+// DeepAI lane 10 — the attested lane DeepAI Code 0.3.60 speaks.
 //
 // Lane 4 (what this lane used before) only needed X-DeepAI-Code-Theos and
 // X-DeepAI-Code-Machine. Lane 8 makes the client prove itself: the app answers a
@@ -60,7 +60,7 @@ const (
 	DeepAIAttestHelperEnv = "DEEPAI_ATTEST_HELPER"
 
 	// DeepAIClientVersion is the client version the lane headers advertise.
-	DeepAIClientVersion = "0.3.55"
+	DeepAIClientVersion = "0.3.60"
 )
 
 // deepAIInstanceID is one 16-byte hex value per process, exactly as the app

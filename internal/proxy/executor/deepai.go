@@ -52,6 +52,8 @@ func ForwardDeepAI(w http.ResponseWriter, req *Request) error {
 		req.Config = &cfgCopy
 	}
 	applyDeepAIHeaders(req)
+	applyDeepAISession(req)
+	applyDeepAIReasoningReplay(req)
 	applyDeepAIInstructionNudge(req)
 	applyDeepAIProof(req.Ctx, req)
 	return ForwardOpenAI(w, req)
@@ -121,12 +123,11 @@ func applyDeepAIInstructionNudge(req *Request) {
 // (BUNDLED_DEEPAI_MODELS in the vendor bundle).
 const DeepAIDefaultModel = "glm-5.3-flash"
 
-// deepAILaneVersion is the billing lane this build speaks. DeepAI Code 0.3.58
-// ships lane "9" (DEEPAI_LANE_HEADERS in the released bundle). Measured against
-// the live lane at ~52k prompt tokens: lane 8 followed a standing system rule
-// 1/3 times, lane 9 3/3 — so the older lane is not just stale, it is the
-// degraded path. The server still accepts 8; it just behaves worse.
-const deepAILaneVersion = "9"
+// deepAILaneVersion is the billing lane this build speaks. DeepAI Code 0.3.60
+// ships lane "10" (DEEPAI_LANE_HEADERS in the released bundle); lane 9 was the
+// previous build. The server still accepts older lanes, but the current app
+// bills and attests on 10.
+const deepAILaneVersion = "10"
 
 // applyDeepAIHeaders injects the lane/machine headers and a default model. It
 // never fails the request: a missing machine id is normal on a host that exposes

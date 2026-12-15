@@ -139,6 +139,11 @@ var SessionHeaderKeys = []string{
 	"session-id",
 	"session_id",
 	"x-amp-thread-id",
+	// opencode/DeepAI Code send the affinity id under these names; without them
+	// the session id is empty and DeepAI loses its session affinity.
+	"x-session-affinity",
+	"x-opencode-session",
+	"x-client-request-id",
 }
 
 // ExtractSessionID extracts the session identifier from incoming HTTP request headers.
