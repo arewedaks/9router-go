@@ -10,8 +10,8 @@ func TestOpencodeFreeContextCap(t *testing.T) {
 	clearCatalog()
 
 	cw, _ := GetModelTokenLimitsFor("opencode", "deepseek-v4.1-flash-free")
-	if cw != 330000 {
-		t.Errorf("free deepseek window = %d, want 330000", cw)
+	if cw != 200000 {
+		t.Errorf("free deepseek window = %d, want 200000", cw)
 	}
 	cw, _ = GetModelTokenLimitsFor("opencode", "glm-5.3-flash-free")
 	if cw != 200000 {
@@ -27,14 +27,14 @@ func TestOpencodeFreeContextCap(t *testing.T) {
 
 	// A bare model id still resolves through the override.
 	cw, _ = GetModelTokenLimitsFor("", "oc/deepseek-v4.1-flash-free")
-	if cw != 330000 {
-		t.Errorf("bare id window = %d, want 330000", cw)
+	if cw != 200000 {
+		t.Errorf("bare id window = %d, want 200000", cw)
 	}
 
 	// The dashboard reads the same numbers, not a separate table.
 	cw, _ = GetDisplayTokenLimits("opencode", "deepseek-v4.1-flash-free")
-	if cw != 330000 {
-		t.Errorf("display window = %d, want 330000", cw)
+	if cw != 200000 {
+		t.Errorf("display window = %d, want 200000", cw)
 	}
 }
 

@@ -423,9 +423,9 @@ func GetModelTokenLimitsFor(provider, model string) (contextWindow int, maxOutpu
 //
 // Two measured cases, both 2026-10-27:
 //
-//   - oc/deepseek-v4.1-flash-free: OpenCode's free lane accepts 330k while the
-//     paid id serves 1M, so the pattern table (which matches the name alone)
-//     advertised four times what the free backend honours.
+//   - oc/deepseek-v4.1-flash-free: OpenCode's free lane publishes 200k/32k
+//     while the paid id serves 1M/384k, so the pattern table (which matches
+//     the name alone) advertised five times what the free backend honours.
 //   - alys/deepseek-flash: the Alysis gateway answers 400 context_length_exceeded
 //     ("the conservative input estimate exceeds the gateway limit") at a
 //     boundary bisected to ~130k characters of prose, which it reports as
@@ -438,8 +438,23 @@ func GetModelTokenLimitsFor(provider, model string) (contextWindow int, maxOutpu
 // failure burns a fallback attempt. Values are keyed "provider/model" with the
 // provider lowercased and the model reduced to its bare id.
 var catalogLimitOverrides = map[string][2]int{
-	"opencode/deepseek-v4.1-flash-free": {330000, 128000},
-	"opencode/glm-5.3-flash-free":       {200000, 65536},
+	// OpenCode's free tier publishes its limits in the /inference/v1/models
+	// `limit` object (verified live 2026-12-15). The name-pattern table cannot
+	// see those ids (big-pickle, iceman-free, ...) and guessed 128k/4k, so each
+	// free id is pinned here. deepseek/glm were the first two measured; the
+	// rest follow the same published limit.
+	"opencode/big-pickle":                  {200000, 32000},
+	"opencode/mimo-v2.6-flash-free":        {200000, 32000},
+	"opencode/deepseek-v4.1-flash-free":    {200000, 32000},
+	"opencode/glm-5.3-flash-free":          {200000, 65536},
+	"opencode/iceman-free":                 {262144, 131072},
+	"opencode/nemotron-3.5-super-vl-free":  {1048576, 131072},
+	"opencode/jev-1.13-free":               {64000, 8192},
+	"opencode/nemotron-3.5-lightning-free": {262144, 262144},
+	"opencode/hy4-flash-free":              {1048576, 65536},
+	"opencode/subq-savant-1.4-free":        {4194304, 4194304},
+	"opencode/muse-ember-1.1-free":         {1048576, 270000},
+	"opencode/flint-v1.1-free":             {262144, 262144},
 	// Alysis chat lane. Two limits, both read off the gateway itself:
 	//
 	//	max_tokens   -> 400 "must be an integer between 1 and 393216" above

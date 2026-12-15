@@ -589,6 +589,20 @@ func (h *Handler) doModelRequest(client *http.Client, provider, url, method stri
 				last.ContextLength = firstInt(tp, "context_length", "context_window", "contextWindow")
 			}
 		}
+		// OpenCode (both the free inference tier and Zen Go) publishes limits
+		// as a nested object: {"limit":{"context":200000,"input":160000,
+		// "output":32000}}. Without this branch every OpenCode model imported
+		// with ContextLength=0 and MaxOutput=0, so the dashboard showed no
+		// window and the router fell back to a name-pattern guess.
+		if lim, ok := entry["limit"].(map[string]any); ok {
+			last := &out[len(out)-1]
+			if last.ContextLength == 0 {
+				last.ContextLength = firstInt(lim, "context", "input")
+			}
+			if last.MaxOutput == 0 {
+				last.MaxOutput = firstInt(lim, "output")
+			}
+		}
 	}
 	return &ModelFetchResult{Provider: provider, Models: out, Supported: true}, nil
 }
