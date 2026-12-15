@@ -45,7 +45,7 @@ func TestPerchForwardSendsManualModelOption(t *testing.T) {
 		t.Fatalf("ForwardPerch: %v", err)
 	}
 
-	if got := gotBody["manualModelOptionId"]; got != "openrouter-deepseek-deepseek-v4-1-flash-1017-cloudflare" {
+	if got := gotBody["manualModelOptionId"]; got != "openrouter-deepseek-deepseek-v4-1-flash-crusoe" {
 		t.Errorf("manualModelOptionId = %v, want the openrouter option id for deepseek-flash-starter", got)
 	}
 	// preferredModelId and strictManual:false are what the CLI sends. Neither

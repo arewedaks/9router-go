@@ -43,6 +43,7 @@ import (
 	"time"
 
 	"9router/proxy/internal/handlerutil"
+	"9router/proxy/internal/providers"
 )
 
 const (
@@ -72,7 +73,7 @@ func fetchPerchAuthConfig(ctx context.Context, client *http.Client) (*perchAuthC
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "perchai-cli/unknown")
+	req.Header.Set("User-Agent", providers.PerchUserAgent)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("perch: fetch auth config: %w", err)
@@ -326,7 +327,7 @@ func fetchPerchAttributionIDs(ctx context.Context, accessToken string) (userID, 
 		return "", ""
 	}
 	req.Header.Set("Authorization", "Bearer "+accessToken)
-	req.Header.Set("User-Agent", "perchai-cli/unknown")
+	req.Header.Set("User-Agent", providers.PerchUserAgent)
 	resp, err := perchHTTPClient().Do(req)
 	if err != nil {
 		return "", ""

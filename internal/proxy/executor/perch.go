@@ -46,20 +46,25 @@ import (
 	"sync"
 	"time"
 
+	"9router/proxy/internal/providers"
 	"9router/proxy/internal/proxy"
 )
 
 // perchUserAgent is what the CLI sends. The endpoint does not appear to
 // fingerprint beyond this, but keeping it identical costs nothing.
-const perchUserAgent = "perchai-cli/unknown"
+const perchUserAgent = providers.PerchUserAgent
 
 // PerchModelOption maps a model id the router exposes onto the
 // manualModelOptionId Perch requires. The keys are the ids that appear in
 // /v1/models; the values were read out of the CLI bundle's Starter table and
 // each was verified to serve the model it names.
 var PerchModelOption = map[string]string{
-	"deepseek-flash-starter":      "openrouter-deepseek-deepseek-v4-1-flash-1017-cloudflare",
-	"glm-5.3-flash-starter":       "openrouter-z-ai-glm-5-3-flash",
+	// Option ids read from the current perchai-cli (2.4.150) Starter table.
+	// deepseek and glm moved from the cloudflare/crusoe mix to the crusoe
+	// backing; the old ids still resolved but no longer match what the CLI
+	// sends, which is a fingerprint of a non-CLI caller.
+	"deepseek-flash-starter":      "openrouter-deepseek-deepseek-v4-1-flash-crusoe",
+	"glm-5.3-flash-starter":       "openrouter-z-ai-glm-5-3-flash-crusoe",
 	"minimax-m3.1-flash-starter":  "openrouter-minimax-minimax-m3-1-flash-free",
 	"beam-1.0-starter":            "openrouter-reflection-beam-1-0-501b-a23b",
 	"laguna-s":                    "poolside-poolside-laguna-s-2-1",
@@ -202,6 +207,7 @@ func resolvePerchAttribution(ctx context.Context, client *http.Client, token str
 	}
 	httpReq.Header.Set("Authorization", "Bearer "+token)
 	httpReq.Header.Set("User-Agent", perchUserAgent)
+	httpReq.Header.Set("x-perch-locale", providers.PerchLocale)
 
 	resp, err := client.Do(httpReq)
 	if err != nil {
@@ -252,6 +258,14 @@ type perchTurnTicket struct {
 const (
 	perchTurnTicketURL = "https://app.perchai.app/api/perch-terminal/turn-ticket"
 	perchTurnTicketHdr = "x-perch-turn-ticket"
+	// perchTicketClientVersion is the build marker the official CLI puts in
+	// the ticket request body (lib/perchTerminal/turnTicketClientVersion.ts).
+	perchTicketClientVersion = 2
+	// perchCallDeltaHdr tells the model-call endpoint the client understands
+	// the held-message delta protocol. The CLI sends it on every call, with a
+	// whole body when it has no confirmed base yet; omitting it marks the
+	// caller as a plain HTTP client.
+	perchCallDeltaHdr = "x-perch-call-delta"
 )
 
 // perchSurfaceCooldownFor is how long this lane stops calling Perch after the
@@ -299,7 +313,16 @@ func fetchPerchTurnTicket(ctx context.Context, client *http.Client, token, surfa
 	if surface == "" {
 		surface = "cli"
 	}
-	payload, err := json.Marshal(map[string]string{"surface": surface, "profile": "standard"})
+	// ticketClient marks the build to the ticket endpoint. The official CLI
+	// sends 2 (lib/perchTerminal/turnTicketClientVersion.ts); a desktop window
+	// without it is treated as an old build and asked to reopen Perch, so the
+	// value is part of looking like the real client rather than an optional
+	// extra.
+	payload, err := json.Marshal(map[string]any{
+		"surface":      surface,
+		"profile":      "standard",
+		"ticketClient": perchTicketClientVersion,
+	})
 	if err != nil {
 		return perchTurnTicket{}
 	}
@@ -310,6 +333,7 @@ func fetchPerchTurnTicket(ctx context.Context, client *http.Client, token, surfa
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Authorization", "Bearer "+token)
 	httpReq.Header.Set("User-Agent", perchUserAgent)
+	httpReq.Header.Set("x-perch-locale", providers.PerchLocale)
 
 	resp, err := client.Do(httpReq)
 	if err != nil {
@@ -635,6 +659,8 @@ func ForwardPerch(w http.ResponseWriter, req *Request) error {
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Authorization", "Bearer "+req.APIKey)
 	httpReq.Header.Set("User-Agent", perchUserAgent)
+	httpReq.Header.Set("x-perch-locale", providers.PerchLocale)
+	httpReq.Header.Set("x-perch-call-delta", "1")
 	// An Edge Relay pool (Vercel/Cloudflare/Deno) arrives as BaseURL pointing at
 	// the relay plus x-relay-target/x-relay-path in StaticHeaders; without the
 	// headers the relay answers 400 "Missing x-relay-target header". Perch needs

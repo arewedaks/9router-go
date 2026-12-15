@@ -32,6 +32,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"9router/proxy/internal/providers"
 )
 
 func init() {
@@ -55,7 +56,7 @@ func fetchPerchAuthConfig(ctx context.Context, client *http.Client) (*perchAuthC
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "perchai-cli/unknown")
+	req.Header.Set("User-Agent", providers.PerchUserAgent)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("perch: fetch auth config: %w", err)
@@ -125,7 +126,7 @@ func RefreshPerch(ctx context.Context, p *Params) (*TokenResult, error) {
 	// what the gateway validates, apikey is what the project routes on.
 	req.Header.Set("apikey", cfg.SupabaseAnonKey)
 	req.Header.Set("Authorization", "Bearer "+cfg.SupabaseAnonKey)
-	req.Header.Set("User-Agent", "perchai-cli/unknown")
+	req.Header.Set("User-Agent", providers.PerchUserAgent)
 
 	resp, err := client.Do(req)
 	if err != nil {
