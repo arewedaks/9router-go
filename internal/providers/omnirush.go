@@ -26,7 +26,7 @@ import (
 //	POST {base}/v1/chat/completions    404 unsupported_model_endpoint
 //
 // Two headers decide whether the gateway answers at all: the User-Agent must be
-// the bare product name (a versioned "omnirush/2.7.1" is refused as a lookalike
+// the bare product name (a versioned "omnirush/4.2.5" is refused as a lookalike
 // with 403 client_not_allowed) and X-OmniRush-Client must carry gui/<version>
 // (the desktop app's form; the CLI's cli/<version> is no longer accepted for
 // model calls) so the update gate sees a supported release.
