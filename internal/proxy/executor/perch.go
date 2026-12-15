@@ -758,12 +758,11 @@ func ForwardPerch(w http.ResponseWriter, req *Request) error {
 	if jerr != nil {
 		return jerr
 	}
-	if req.ResponseBuf != nil {
-		req.ResponseBuf.Write(b)
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_, werr := w.Write(b)
-	return werr
+	// jsonResponseBody translates to the Claude shape when the caller came in
+	// through /v1/messages (TranslateResp), and records usage either way. The
+	// old hand-rolled write always emitted OpenAI JSON, so a Claude-lane client
+	// (Claude Code and friends) got the wrong envelope from this provider.
+	return jsonResponseBody(ctx, w, b, req.TranslateResp, req.ResponseBuf)
 }
 
 // perchText flattens a message content value: Perch takes a plain string, so a
@@ -801,11 +800,27 @@ func perchText(v any) string {
 // A coding harness like Pi decides its next step from tool_calls; dropping
 // answer_delta or tool_call_delta was the bug that made Pi stall with empty turns.
 func perchStream(w http.ResponseWriter, body io.Reader, req *Request, model string) error {
+	if req != nil && req.TranslateResp {
+		// The Claude lane (/v1/messages) needs OpenAI chunks turned into
+		// Claude events. Pipe this provider's chunks through the shared
+		// translator so the two lanes cannot drift.
+		pr, pw := io.Pipe()
+		go func() {
+			pw.CloseWithError(perchStreamTo(pw, body, req, model, nil))
+		}()
+		return sseStream(w, pr, true, req.StartTime, req.TTFT, req.ResponseBuf, req.Ctx, req.ToolNameMap)
+	}
 	flusher, _ := w.(http.Flusher)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	w.WriteHeader(http.StatusOK)
+	return perchStreamTo(w, body, req, model, flusher)
+}
+
+// perchStreamTo writes Perch's SSE as OpenAI chunks. w is an io.Writer so the
+// Claude lane can pipe the same chunks through sseStream's translator.
+func perchStreamTo(w io.Writer, body io.Reader, req *Request, model string, flusher http.Flusher) error {
 
 	sc := bufio.NewScanner(body)
 	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
