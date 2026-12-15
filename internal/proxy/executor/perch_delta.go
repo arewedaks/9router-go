@@ -252,21 +252,22 @@ func perchPlanDelta(state *perchConvState, runID string, digests []string, tools
 // confirms when the server held exactly the messages just sent and its digest
 // matches ours; otherwise the base is dropped and the next call sends a whole
 // body again.
-func perchSettleDelta(state *perchConvState, runID string, digests []string, toolsDigest string, held perchHeld, ok bool) {
+func perchSettleDelta(state *perchConvState, runID string, digests []string, toolsDigest string, held perchHeld, ok bool) bool {
 	state.mu.Lock()
 	defer state.mu.Unlock()
 	if state.runID != runID {
-		return
+		return false
 	}
 	if ok && held.length == len(digests) && held.toolsDigest == toolsDigest && held.digest == perchPrefixDigest(digests, len(digests)) {
 		state.messageDigests = append([]string(nil), digests...)
 		state.toolsDigest = toolsDigest
 		state.digest = held.digest
 		state.confirmedAt = time.Now()
-		return
+		return true
 	}
 	state.messageDigests = nil
 	state.toolsDigest = ""
 	state.digest = ""
 	state.confirmedAt = time.Time{}
+	return false
 }

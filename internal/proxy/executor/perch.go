@@ -46,6 +46,7 @@ import (
 	"sync"
 	"time"
 
+	"9router/proxy/internal/log"
 	"9router/proxy/internal/providers"
 	"9router/proxy/internal/proxy"
 )
@@ -770,7 +771,10 @@ func ForwardPerch(w http.ResponseWriter, req *Request) error {
 	}
 
 	held, heldOK := perchReadHeld(resp.Header)
-	perchSettleDelta(state, runID, digests, toolsDigest, held, resp.StatusCode == http.StatusOK && heldOK)
+	confirmed := perchSettleDelta(state, runID, digests, toolsDigest, held, resp.StatusCode == http.StatusOK && heldOK)
+	if plan.use || confirmed {
+		log.Info("perch", "delta", "used", plan.use, "baseLength", plan.baseLength, "confirmed", confirmed, "heldLength", held.length)
+	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
