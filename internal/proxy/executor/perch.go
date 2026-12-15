@@ -63,11 +63,11 @@ var PerchModelOption = map[string]string{
 	// deepseek and glm moved from the cloudflare/crusoe mix to the crusoe
 	// backing; the old ids still resolved but no longer match what the CLI
 	// sends, which is a fingerprint of a non-CLI caller.
-	"deepseek-flash-starter":      "openrouter-deepseek-deepseek-v4-1-flash-crusoe",
-	"glm-5.3-flash-starter":       "openrouter-z-ai-glm-5-3-flash-crusoe",
-	"minimax-m3.1-flash-starter":  "openrouter-minimax-minimax-m3-1-flash-free",
-	"beam-1.0-starter":            "openrouter-reflection-beam-1-0-501b-a23b",
-	"laguna-s":                    "poolside-poolside-laguna-s-2-1",
+	"deepseek-flash-starter":     "openrouter-deepseek-deepseek-v4-1-flash-crusoe",
+	"ernie-5.5-flash-starter":    "qianfan-ernie-5-5-flash-preview",
+	"glm-5.3-flash-starter":      "openrouter-z-ai-glm-5-3-flash-crusoe",
+	"muse-ember-1.1":             "meta-muse-ember-1-1",
+	"beam-1.0-starter":           "openrouter-reflection-beam-1-0-501b-a23b",
 }
 
 // perchBody is the request envelope. Fields the CLI always sends are included

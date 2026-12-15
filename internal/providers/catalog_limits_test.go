@@ -164,10 +164,10 @@ func TestPerchModelTokenLimits(t *testing.T) {
 		wantReason  bool
 	}{
 		{"deepseek-flash-starter", 1048576, 32768, true, true},
+		{"ernie-5.5-flash-starter", 1024000, 65536, false, true},
 		{"glm-5.3-flash-starter", 1048576, 65536, true, true},
-		{"minimax-m3.1-flash-starter", 1000000, 524288, true, true},
+		{"muse-ember-1.1", 1048576, 131072, true, true},
 		{"beam-1.0-starter", 1048576, 131072, false, true},
-		{"laguna-s", 262144, 32768, false, true},
 	}
 
 	for _, c := range cases {

@@ -47,15 +47,15 @@ func (h *Handler) fetchPerchModels(providerID string) (*ModelFetchResult, error)
 func perchModelLabel(id string) string {
 	switch id {
 	case "deepseek-flash-starter":
-		return "DeepSeek V4.1 Flash 1017 (Starter)"
+		return "DeepSeek V4.1 Flash 1214 (Starter)"
+	case "ernie-5.5-flash-starter":
+		return "ERNIE 5.5 Flash (Starter)"
 	case "glm-5.3-flash-starter":
 		return "GLM 5.3 Flash (Starter)"
-	case "minimax-m3.1-flash-starter":
-		return "MiniMax M3.1 Flash (Starter)"
+	case "muse-ember-1.1":
+		return "Muse Ember 1.1"
 	case "beam-1.0-starter":
 		return "Beam 1.0 (Starter)"
-	case "laguna-s":
-		return "Laguna S 2.1"
 	default:
 		return id
 	}
