@@ -343,7 +343,7 @@ var KnownProviders = map[string]ProviderConfig{
 		Format:     FormatOpenAIResponses,
 		StaticHeaders: map[string]string{
 			"User-Agent":        OmniRushUserAgent,
-			"X-OmniRush-Client": "cli/" + OmniRushDefaultClientVersion,
+			"X-OmniRush-Client": OmniRushClientHeader(),
 		},
 	},
 	// Wally is RunAnywhere's inference gateway. It speaks the OpenAI chat shape

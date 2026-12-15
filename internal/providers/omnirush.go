@@ -2,6 +2,9 @@ package providers
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"net/http"
@@ -24,8 +27,9 @@ import (
 //
 // Two headers decide whether the gateway answers at all: the User-Agent must be
 // the bare product name (a versioned "omnirush/2.7.1" is refused as a lookalike
-// with 403 client_not_allowed) and X-OmniRush-Client must carry cli/<version> so
-// the update gate sees a supported release.
+// with 403 client_not_allowed) and X-OmniRush-Client must carry gui/<version>
+// (the desktop app's form; the CLI's cli/<version> is no longer accepted for
+// model calls) so the update gate sees a supported release.
 const (
 	// OmniRushOrigin is the account origin the device endpoints hang off.
 	OmniRushOrigin = "https://omnirush.ai/omnirush"
@@ -33,10 +37,10 @@ const (
 	// OmniRushUserAgent is deliberately version-less.
 	OmniRushUserAgent = "omnirush"
 
-	// OmniRushDefaultClientVersion is the CLI release reported to the update
-	// gate. The installed 2.7.0 is below the minimum, so the gate would answer
-	// 426 for it; a current release is reported instead.
-	OmniRushDefaultClientVersion = "2.7.1"
+	// OmniRushDefaultClientVersion is the desktop app release reported to the
+	// update gate. The gateway now requires the desktop form (gui/<version>)
+	// and a valid x-omnirush-session-id on every model call.
+	OmniRushDefaultClientVersion = "4.2.5"
 )
 
 // OmniRushBase is the origin the device endpoints hang off. A variable so tests
@@ -52,12 +56,57 @@ func OmniRushClientVersion() string {
 	return OmniRushDefaultClientVersion
 }
 
+// OmniRushClientHeader is the desktop app's X-OmniRush-Client value.
+func OmniRushClientHeader() string {
+	return "gui/" + OmniRushClientVersion()
+}
+
 // OmniRushHeaders are the identity headers every gateway call carries.
 func OmniRushHeaders() map[string]string {
 	return map[string]string{
 		"User-Agent":        OmniRushUserAgent,
-		"X-OmniRush-Client": "cli/" + OmniRushClientVersion(),
+		"X-OmniRush-Client": OmniRushClientHeader(),
 	}
+}
+
+// omniRushValidSessionID matches the gateway's session-id shape: ses_ followed
+// by 1-64 ASCII letters or digits. Underscores (e.g. ses_test_1) are refused
+// and surface as the misleading official_client_required error.
+func omniRushValidSessionID(s string) bool {
+	if !strings.HasPrefix(s, "ses_") || len(s) <= 4 || len(s) > 68 {
+		return false
+	}
+	for _, r := range s[4:] {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9') {
+			return false
+		}
+	}
+	return true
+}
+
+// OmniRushSessionID turns a client session id into a gateway-valid one. A
+// valid ses_<alnum> passes through; anything else is hashed so the same chat
+// keeps the same id across turns. Empty input gets a fresh id.
+func OmniRushSessionID(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if omniRushValidSessionID(raw) {
+		return raw
+	}
+	if raw != "" {
+		sum := sha256.Sum256([]byte(raw))
+		return "ses_" + hex.EncodeToString(sum[:16])
+	}
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	return "ses_" + hex.EncodeToString(b[:])
+}
+
+// OmniRushClientRequestID is the per-request correlation id the desktop broker
+// sends as x-omnirush-client-request-id.
+func OmniRushClientRequestID() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }
 
 // OmniRushDeviceCode is the pending authorization a sign-in starts with.

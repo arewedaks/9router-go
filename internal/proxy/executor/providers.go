@@ -22,6 +22,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"9router/proxy/internal/providers"
 	"9router/proxy/internal/proxy"
 	"9router/proxy/internal/translator"
 )
@@ -111,6 +112,21 @@ func ForwardCodex(w http.ResponseWriter, req *Request) error {
 		// *ProviderConfig is handed to every request for this provider.
 		c := *cfg
 		c.BaseURL = codexCompactURL(c.BaseURL)
+		cfg = &c
+	}
+	// OmniRush's gateway now refuses model calls without a valid
+	// x-omnirush-session-id (the error is the misleading
+	// official_client_required). The desktop broker sends the engine's session
+	// id, X-OmniRush-Stock and a per-request correlation id; mirror that here.
+	if providers.ResolveAlias(req.Provider) == "omnirush" || strings.Contains(cfg.BaseURL, "omnirush.ai") {
+		c := *cfg
+		c.StaticHeaders = make(map[string]string, len(cfg.StaticHeaders)+3)
+		for k, v := range cfg.StaticHeaders {
+			c.StaticHeaders[k] = v
+		}
+		c.StaticHeaders["x-omnirush-session-id"] = providers.OmniRushSessionID(req.SessionID)
+		c.StaticHeaders["x-omnirush-client-request-id"] = providers.OmniRushClientRequestID()
+		c.StaticHeaders["X-OmniRush-Stock"] = "0"
 		cfg = &c
 	}
 	resp, err := proxy.ForwardCodex(ctx, req.Client, cfg, req.APIKey, transformedBody, req.IsStream)

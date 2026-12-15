@@ -18,7 +18,7 @@ func TestOmniRushDeviceFlowAndRefresh(t *testing.T) {
 	var headersOK atomic.Bool
 	mux := http.NewServeMux()
 	mux.HandleFunc("/device/authorize", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("User-Agent") == OmniRushUserAgent && strings.HasPrefix(r.Header.Get("X-OmniRush-Client"), "cli/") {
+		if r.Header.Get("User-Agent") == OmniRushUserAgent && strings.HasPrefix(r.Header.Get("X-OmniRush-Client"), "gui/") {
 			headersOK.Store(true)
 		}
 		var body map[string]any
@@ -95,7 +95,25 @@ func TestOmniRushRegistrationUsesResponsesTransport(t *testing.T) {
 	if cfg.StaticHeaders["User-Agent"] != OmniRushUserAgent {
 		t.Errorf("User-Agent = %q, want the bare product name", cfg.StaticHeaders["User-Agent"])
 	}
-	if !strings.HasPrefix(cfg.StaticHeaders["X-OmniRush-Client"], "cli/") {
+	if !strings.HasPrefix(cfg.StaticHeaders["X-OmniRush-Client"], "gui/") {
 		t.Errorf("X-OmniRush-Client = %q", cfg.StaticHeaders["X-OmniRush-Client"])
+	}
+}
+
+func TestOmniRushSessionIDShape(t *testing.T) {
+	valid := "ses_f52b0d414ffeObbCKcHUQYZR2I"
+	if got := OmniRushSessionID(valid); got != valid {
+		t.Errorf("valid id changed: %q", got)
+	}
+	// The gateway rejects underscores; the old test id must be rewritten.
+	got := OmniRushSessionID("ses_test_1")
+	if !omniRushValidSessionID(got) {
+		t.Errorf("rewritten id is still invalid: %q", got)
+	}
+	if again := OmniRushSessionID("ses_test_1"); again != got {
+		t.Errorf("rewrite is not stable: %q vs %q", got, again)
+	}
+	if empty := OmniRushSessionID(""); !omniRushValidSessionID(empty) {
+		t.Errorf("empty input produced invalid id: %q", empty)
 	}
 }
