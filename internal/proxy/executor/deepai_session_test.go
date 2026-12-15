@@ -1,7 +1,12 @@
 package executor
 
 import (
+	"context"
 	json "encoding/json/v2"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"9router/proxy/internal/providers"
@@ -61,5 +66,43 @@ func TestDeepAISessionKeepsExistingPromptCacheKey(t *testing.T) {
 	_ = json.Unmarshal(req.Body, &body)
 	if got, _ := body["prompt_cache_key"].(string); got != "client-key" {
 		t.Errorf("prompt_cache_key overwritten: %q", got)
+	}
+}
+
+func TestForwardDeepAISendsSessionAffinity(t *testing.T) {
+	var gotAffinity string
+	var gotBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/theos") {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"check_in":{"nonce":"0123456789abcdef0123456789abcdef","seconds":600}}`)
+			return
+		}
+		gotAffinity = r.Header.Get("X-Session-Affinity")
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &gotBody)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"id":"x","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`)
+	}))
+	defer srv.Close()
+
+	cfg := providers.KnownProviders["deepai"]
+	cfg.BaseURL = srv.URL + "/deepai_code/chat/completions"
+	req := &Request{
+		Ctx:       context.Background(),
+		Client:    srv.Client(),
+		Config:    &cfg,
+		APIKey:    "k",
+		SessionID: "ses_x",
+		Body:      []byte(`{"model":"deepseek-v4.1-flash","messages":[{"role":"user","content":"hi"}]}`),
+	}
+	if err := ForwardDeepAI(httptest.NewRecorder(), req); err != nil {
+		t.Fatalf("ForwardDeepAI: %v", err)
+	}
+	if gotAffinity != "ses_x" {
+		t.Errorf("X-Session-Affinity = %q, want ses_x", gotAffinity)
+	}
+	if got, _ := gotBody["prompt_cache_key"].(string); got != "ses_x" {
+		t.Errorf("prompt_cache_key = %q, want ses_x", got)
 	}
 }
