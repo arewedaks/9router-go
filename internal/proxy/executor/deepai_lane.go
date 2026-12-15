@@ -60,7 +60,7 @@ const (
 	DeepAIAttestHelperEnv = "DEEPAI_ATTEST_HELPER"
 
 	// DeepAIClientVersion is the client version the lane headers advertise.
-	DeepAIClientVersion = "0.3.60"
+	DeepAIClientVersion = "0.3.55"
 )
 
 // deepAIInstanceID is one 16-byte hex value per process, exactly as the app

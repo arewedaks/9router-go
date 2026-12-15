@@ -127,7 +127,7 @@ const DeepAIDefaultModel = "glm-5.3-flash"
 // ships lane "10" (DEEPAI_LANE_HEADERS in the released bundle); lane 9 was the
 // previous build. The server still accepts older lanes, but the current app
 // bills and attests on 10.
-const deepAILaneVersion = "10"
+const deepAILaneVersion = "9"
 
 // applyDeepAIHeaders injects the lane/machine headers and a default model. It
 // never fails the request: a missing machine id is normal on a host that exposes
