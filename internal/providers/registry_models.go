@@ -203,8 +203,8 @@ var ProviderModels = map[string][]string{
 	// Perch free Starter tier. These are the ids the current perchai-cli
 	// (2.4.150) shows; each maps to a different manualModelOptionId (see
 	// executor.PerchModelOption), because the backend id is not the display id.
-	"perch": {"deepseek-flash-starter", "ernie-5.5-flash-starter", "glm-5.3-flash-starter", "muse-ember-1.1", "beam-1.0-starter"},
-	"pch":   {"deepseek-flash-starter", "ernie-5.5-flash-starter", "glm-5.3-flash-starter", "muse-ember-1.1", "beam-1.0-starter"},
+	"perch": {"deepseek-flash-starter", "ernie-5.5-flash-starter", "glm-5.3-flash-starter"},
+	"pch":   {"deepseek-flash-starter", "ernie-5.5-flash-starter", "glm-5.3-flash-starter"},
 	"venice": {"venice-uncensored-1-2", "zai-org-glm-5", "qwen3-235b-a22b-instruct-2507", "qwen3-coder-480b-a35b-instruct-turbo", "qwen3-vl-235b-a22b", "deepseek-v4-pro", "llama-3.3-70b", "hermes-3-llama-3.1-405b", "mistral-small-3-2-24b-instruct", "text-embedding-3-large", "text-embedding-bge-m3", "text-embedding-qwen3-8b", "venice-sd35", "flux-2-pro", "gpt-image-2"},
 	"vertex": {"gemini-3.1-pro-preview", "gemini-3.1-flash-lite-preview", "gemini-3-flash-preview", "gemini-2.5-flash", "veo-3.1-generate-preview", "veo-3.1-fast-generate-preview", "veo-3.0-generate-001", "veo-2.0-generate-001"},
 	"vertex-partner": {"deepseek-ai/deepseek-v3.2-maas", "qwen/qwen3-next-80b-a3b-thinking-maas", "qwen/qwen3-next-80b-a3b-instruct-maas", "zai-org/glm-5-maas"},

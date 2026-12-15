@@ -60,14 +60,12 @@ const perchUserAgent = providers.PerchUserAgent
 // each was verified to serve the model it names.
 var PerchModelOption = map[string]string{
 	// Option ids read from the current perchai-cli (2.4.150) Starter table.
-	// deepseek and glm moved from the cloudflare/crusoe mix to the crusoe
-	// backing; the old ids still resolved but no longer match what the CLI
-	// sends, which is a fingerprint of a non-CLI caller.
-	"deepseek-flash-starter":     "openrouter-deepseek-deepseek-v4-1-flash-crusoe",
-	"ernie-5.5-flash-starter":    "qianfan-ernie-5-5-flash-preview",
-	"glm-5.3-flash-starter":      "openrouter-z-ai-glm-5-3-flash-crusoe",
-	"muse-ember-1.1":             "meta-muse-ember-1-1",
-	"beam-1.0-starter":           "openrouter-reflection-beam-1-0-501b-a23b",
+	// Only the three ids the CLI's table lists unconditionally are kept: the
+	// conditional muse-ember-1.1 and beam-1.0-starter trials have ended, and
+	// the server silently serves the account default for them.
+	"deepseek-flash-starter":  "openrouter-deepseek-deepseek-v4-1-flash-crusoe",
+	"ernie-5.5-flash-starter": "qianfan-ernie-5-5-flash-preview",
+	"glm-5.3-flash-starter":   "openrouter-z-ai-glm-5-3-flash-crusoe",
 }
 
 // perchBody is the request envelope. Fields the CLI always sends are included

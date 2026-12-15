@@ -146,8 +146,6 @@ var modelCapabilities = map[string]Capabilities{
 	"deepseek-flash-starter":          {Vision: true, Reasoning: true, Tools: true},
 	"ernie-5.5-flash-starter":         {Reasoning: true, Tools: true},
 	"glm-5.3-flash-starter":           {Vision: true, Reasoning: true, Tools: true},
-	"muse-ember-1.1":                  {Vision: true, Reasoning: true, Tools: true},
-	"beam-1.0-starter":                {Reasoning: true, Tools: true},
 }
 
 var providerCapabilities = map[string]map[string]Capabilities{
@@ -221,15 +219,11 @@ var providerCapabilities = map[string]map[string]Capabilities{
 		"deepseek-flash-starter":  {Vision: true, Reasoning: true, Tools: true},
 		"ernie-5.5-flash-starter": {Reasoning: true, Tools: true},
 		"glm-5.3-flash-starter":   {Vision: true, Reasoning: true, Tools: true},
-		"muse-ember-1.1":          {Vision: true, Reasoning: true, Tools: true},
-		"beam-1.0-starter":        {Reasoning: true, Tools: true},
 	},
 	"pch": {
 		"deepseek-flash-starter":  {Vision: true, Reasoning: true, Tools: true},
 		"ernie-5.5-flash-starter": {Reasoning: true, Tools: true},
 		"glm-5.3-flash-starter":   {Vision: true, Reasoning: true, Tools: true},
-		"muse-ember-1.1":          {Vision: true, Reasoning: true, Tools: true},
-		"beam-1.0-starter":        {Reasoning: true, Tools: true},
 	},
 }
 
@@ -625,7 +619,6 @@ var tokenFamilies = []tokenFamily{
 	{[]string{"gemini-1.5", "gemini-2.0", "gemini-2.5", "gemini-3", "glm-5.3-flash"}, 1048576, 65536},
 	{[]string{"deepseek-flash-starter"}, 1048576, 32768},
 	{[]string{"ernie-5.5-flash-starter"}, 1024000, 65536},
-	{[]string{"muse-ember-1.1"}, 1048576, 131072},
 	{[]string{"minimax-m3.1-flash"}, 1000000, 524288},
 	{[]string{"beam-1.0"}, 1048576, 131072},
 	{[]string{"laguna-s"}, 262144, 32768},
