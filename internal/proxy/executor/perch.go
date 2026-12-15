@@ -623,6 +623,21 @@ func ForwardPerch(w http.ResponseWriter, req *Request) error {
 	// body is built *after* minting: Perch pairs the header with body.runId, and
 	// a body minted independently never matches.
 	ticket := fetchPerchTurnTicket(ctx, req.Client, req.APIKey, "cli", endpoint)
+	if ticket.Ticket == "" {
+		// The ticket endpoint refuses a session that has not picked a plan
+		// (workspaceId null, tierSelectionRequired true) with not_authenticated.
+		// Re-read the account so the operator gets the actionable message
+		// instead of a bare 403, and refresh stale ids from an older sign-in.
+		if uid, wid, tierRequired := resolvePerchAttribution(ctx, req.Client, req.APIKey); tierRequired {
+			return &proxy.UpstreamError{
+				StatusCode: http.StatusForbidden,
+				Body:       []byte(`{"error":{"message":"Akun Perch memerlukan pemilihan paket: silakan buka https://chat.perchai.app di browser, login dengan akun ini, pilih paket Starter (gratis), lalu coba kembali."}}`),
+			}
+		} else if uid != "" && wid != "" {
+			req.PerchUserID = uid
+			req.PerchWorkspaceID = wid
+		}
+	}
 	runID := ticket.RunID
 	if runID == "" {
 		runID = perchRunID(req)
