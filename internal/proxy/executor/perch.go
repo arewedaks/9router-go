@@ -72,16 +72,27 @@ var PerchModelOption = map[string]string{
 // even when empty so the endpoint sees the same shape it expects from its own
 // client.
 type perchBody struct {
-	Request           perchRequest     `json:"request"`
-	RunID             string           `json:"runId"`
-	Lane              string           `json:"lane"`
-	StrictManual      bool             `json:"strictManual"`
-	PreferredModelID  string           `json:"preferredModelId,omitempty"`
-	ManualModelOption string           `json:"manualModelOptionId,omitempty"`
-	AvoidModelIDs     []string         `json:"avoidModelIds"`
+	Request           perchRequest       `json:"request"`
+	MessagesDelta     *perchMessagesDelta `json:"messagesDelta,omitempty"`
+	ToolsDigest       string             `json:"toolsDigest,omitempty"`
+	RunID             string             `json:"runId"`
+	Lane              string             `json:"lane"`
+	StrictManual      bool               `json:"strictManual"`
+	PreferredModelID  string             `json:"preferredModelId,omitempty"`
+	ManualModelOption string             `json:"manualModelOptionId,omitempty"`
+	AvoidModelIDs     []string           `json:"avoidModelIds"`
 	Attribution       *perchAttribution `json:"attribution,omitempty"`
-	ClientSurface     string           `json:"clientSurface"`
-	ResendAfterOutput bool             `json:"resendAfterOutput"`
+	ClientSurface     string             `json:"clientSurface"`
+	ResendAfterOutput bool               `json:"resendAfterOutput"`
+}
+
+// perchMessagesDelta is the held-message delta the CLI sends once the server
+// has confirmed a base: only the messages past the held prefix travel, and the
+// server splices them onto what it already holds for this runId.
+type perchMessagesDelta struct {
+	BaseLength  int            `json:"baseLength"`
+	BaseDigest  string         `json:"baseDigest"`
+	NewMessages []perchMessage `json:"newMessages"`
 }
 
 // perchAttribution is the identity block the CLI attaches to every model call.
@@ -105,7 +116,7 @@ type perchAttribution struct {
 }
 
 type perchRequest struct {
-	Messages     []perchMessage `json:"messages"`
+	Messages     []perchMessage `json:"messages,omitempty"`
 	MaxTokens    int            `json:"maxTokens,omitempty"`
 	Tools        jsontext.Value `json:"tools,omitempty"`
 	ToolChoice   jsontext.Value `json:"toolChoice,omitempty"`
@@ -249,8 +260,9 @@ func resolvePerchAttribution(ctx context.Context, client *http.Client, token str
 // both still 403. Minting the ticket and echoing it back, together with the runId
 // the ticket was issued for, is what flips the same body to 200.
 type perchTurnTicket struct {
-	Ticket  string `json:"ticket"`
-	RunID   string `json:"runId"`
+	Ticket    string `json:"ticket"`
+	RunID     string `json:"runId"`
+	ExpiresAt string `json:"expiresAt"`
 }
 
 const (
@@ -343,14 +355,15 @@ func fetchPerchTurnTicket(ctx context.Context, client *http.Client, token, surfa
 	}
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 16*1024))
 	var out struct {
-		OK      bool   `json:"ok"`
-		Ticket  string `json:"ticket"`
-		RunID   string `json:"runId"`
+		OK        bool   `json:"ok"`
+		Ticket    string `json:"ticket"`
+		RunID     string `json:"runId"`
+		ExpiresAt string `json:"expiresAt"`
 	}
 	if err := json.Unmarshal(body, &out); err != nil || !out.OK || out.Ticket == "" {
 		return perchTurnTicket{}
 	}
-	return perchTurnTicket{Ticket: out.Ticket, RunID: out.RunID}
+	return perchTurnTicket{Ticket: out.Ticket, RunID: out.RunID, ExpiresAt: out.ExpiresAt}
 }
 
 // perchHasSystemMessage reports whether msgs already carries a system message
@@ -622,7 +635,8 @@ func ForwardPerch(w http.ResponseWriter, req *Request) error {
 	// The ticket gates the call and carries the runId it was issued for, so the
 	// body is built *after* minting: Perch pairs the header with body.runId, and
 	// a body minted independently never matches.
-	ticket := fetchPerchTurnTicket(ctx, req.Client, req.APIKey, "cli", endpoint)
+	convKey := perchConversationKey(req, model, msgs, endpoint)
+	ticket := perchCachedTicket(ctx, req.Client, req.APIKey, endpoint, convKey)
 	if ticket.Ticket == "" {
 		// The ticket endpoint refuses a session that has not picked a plan
 		// (workspaceId null, tierSelectionRequired true) with not_authenticated.
@@ -643,55 +657,120 @@ func ForwardPerch(w http.ResponseWriter, req *Request) error {
 		runID = perchRunID(req)
 	}
 
-	body := perchBody{
-		Request: perchRequest{
-			Messages:    msgs,
-			MaxTokens:   oreq.MaxTokens,
-			Tools:       perchTools(oreq.Tools),
-			ToolChoice:  perchToolChoice(oreq.ToolChoice),
-			Temperature: oreq.Temperature,
-		},
-		RunID:             runID,
-		Lane:              "chat",
-		StrictManual:      false,
-		PreferredModelID:  option,
-		ManualModelOption: option,
-		AvoidModelIDs:     []string{},
-		Attribution:       perchAttributionFor(req, runID),
-		ClientSurface:     "cli",
-		ResendAfterOutput: true,
+	reqBody := perchRequest{
+		Messages:    msgs,
+		MaxTokens:   oreq.MaxTokens,
+		Tools:       perchTools(oreq.Tools),
+		ToolChoice:  perchToolChoice(oreq.ToolChoice),
+		Temperature: oreq.Temperature,
 	}
-	raw, err := json.Marshal(body)
-	if err != nil {
-		return fmt.Errorf("perch: marshal: %w", err)
+	digests := perchMessageDigests(msgs)
+	toolsDigest := perchToolsDigest(reqBody.Tools)
+	state := perchConvStateFor(convKey)
+
+	buildBody := func(plan perchDeltaPlan) perchBody {
+		b := perchBody{
+			Request:           reqBody,
+			RunID:             runID,
+			Lane:              "chat",
+			StrictManual:      false,
+			PreferredModelID:  option,
+			ManualModelOption: option,
+			AvoidModelIDs:     []string{},
+			Attribution:       perchAttributionFor(req, runID),
+			ClientSurface:     "cli",
+			ResendAfterOutput: true,
+		}
+		if plan.use {
+			b.Request.Messages = nil
+			b.MessagesDelta = &perchMessagesDelta{
+				BaseLength:  plan.baseLength,
+				BaseDigest:  plan.baseDigest,
+				NewMessages: msgs[plan.baseLength:],
+			}
+			if plan.toolsByDigest {
+				b.Request.Tools = nil
+				b.ToolsDigest = plan.toolsDigest
+			}
+		}
+		return b
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(raw))
-	if err != nil {
-		return fmt.Errorf("perch: build request: %w", err)
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Authorization", "Bearer "+req.APIKey)
-	httpReq.Header.Set("User-Agent", perchUserAgent)
-	httpReq.Header.Set("x-perch-locale", providers.PerchLocale)
-	httpReq.Header.Set("x-perch-call-delta", "1")
-	// An Edge Relay pool (Vercel/Cloudflare/Deno) arrives as BaseURL pointing at
-	// the relay plus x-relay-target/x-relay-path in StaticHeaders; without the
-	// headers the relay answers 400 "Missing x-relay-target header". Perch needs
-	// the relay because its hosted-model gate refuses datacenter IPs outright.
-	for k, v := range req.Config.StaticHeaders {
-		httpReq.Header.Set(k, v)
-	}
-	if oreq.Stream {
-		httpReq.Header.Set("Accept", "text/event-stream")
-	}
-	if ticket.Ticket != "" {
-		httpReq.Header.Set(perchTurnTicketHdr, ticket.Ticket)
+	send := func(plan perchDeltaPlan, tk perchTurnTicket) (*http.Response, error) {
+		raw, err := json.Marshal(buildBody(plan))
+		if err != nil {
+			return nil, fmt.Errorf("perch: marshal: %w", err)
+		}
+		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(raw))
+		if err != nil {
+			return nil, fmt.Errorf("perch: build request: %w", err)
+		}
+		httpReq.Header.Set("Content-Type", "application/json")
+		httpReq.Header.Set("Authorization", "Bearer "+req.APIKey)
+		httpReq.Header.Set("User-Agent", perchUserAgent)
+		httpReq.Header.Set("x-perch-locale", providers.PerchLocale)
+		httpReq.Header.Set("x-perch-call-delta", "1")
+		// An Edge Relay pool (Vercel/Cloudflare/Deno) arrives as BaseURL pointing at
+		// the relay plus x-relay-target/x-relay-path in StaticHeaders; without the
+		// headers the relay answers 400 "Missing x-relay-target header". Perch needs
+		// the relay because its hosted-model gate refuses datacenter IPs outright.
+		for k, v := range req.Config.StaticHeaders {
+			httpReq.Header.Set(k, v)
+		}
+		if oreq.Stream {
+			httpReq.Header.Set("Accept", "text/event-stream")
+		}
+		if tk.Ticket != "" {
+			httpReq.Header.Set(perchTurnTicketHdr, tk.Ticket)
+		}
+		return req.Client.Do(httpReq)
 	}
 
-	resp, err := req.Client.Do(httpReq)
+	plan := perchPlanDelta(state, runID, digests, toolsDigest)
+	resp, err := send(plan, ticket)
 	if err != nil {
 		return fmt.Errorf("perch: upstream: %w", err)
 	}
+
+	// A cached ticket can be refused if the server treats it as spent. Mint a
+	// fresh one and retry once; a second refusal is the real upstream error.
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+		_ = resp.Body.Close()
+		if bytes.Contains(b, []byte("not_authorized")) || bytes.Contains(b, []byte("not_authenticated")) {
+			perchInvalidateTicket(convKey)
+			ticket = perchCachedTicket(ctx, req.Client, req.APIKey, endpoint, convKey)
+			if ticket.Ticket == "" {
+				return &proxy.UpstreamError{StatusCode: resp.StatusCode, Body: b}
+			}
+			runID = ticket.RunID
+			if runID == "" {
+				runID = perchRunID(req)
+			}
+			plan = perchPlanDelta(state, runID, digests, toolsDigest)
+			resp, err = send(plan, ticket)
+			if err != nil {
+				return fmt.Errorf("perch: upstream: %w", err)
+			}
+		} else {
+			return &proxy.UpstreamError{StatusCode: resp.StatusCode, Body: b}
+		}
+	}
+
+	// Delta refused: 409, or 400 when the server did not advertise delta
+	// support. Resend the whole body once and drop the base.
+	if plan.use && (resp.StatusCode == http.StatusConflict || (resp.StatusCode == http.StatusBadRequest && resp.Header.Get(perchDeltaHeader) != "1")) {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64*1024))
+		_ = resp.Body.Close()
+		perchSettleDelta(state, runID, digests, toolsDigest, perchHeld{}, false)
+		plan = perchDeltaPlan{}
+		resp, err = send(plan, ticket)
+		if err != nil {
+			return fmt.Errorf("perch: upstream: %w", err)
+		}
+	}
+
+	held, heldOK := perchReadHeld(resp.Header)
+	perchSettleDelta(state, runID, digests, toolsDigest, held, resp.StatusCode == http.StatusOK && heldOK)
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
