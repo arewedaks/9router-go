@@ -143,9 +143,9 @@ var modelCapabilities = map[string]Capabilities{
 	"kimi-for-coding-highspeed":        {Vision: true, VideoInput: true, Reasoning: true, Tools: true},
 	"kimi-k2.7-code":                   {Vision: true, VideoInput: true, Reasoning: true, Tools: true},
 	"kimi-k2.7-code-highspeed":         {Vision: true, VideoInput: true, Reasoning: true, Tools: true},
-	"deepseek-flash-starter":          {Vision: true, Reasoning: true, Tools: true},
-	"ernie-5.5-flash-starter":         {Reasoning: true, Tools: true},
-	"glm-5.3-flash-starter":           {Vision: true, Reasoning: true, Tools: true},
+	"deepseek-flash-starter":           {Vision: true, Reasoning: true, Tools: true},
+	"ernie-5.5-flash-starter":          {Reasoning: true, Tools: true},
+	"glm-5.3-flash-starter":            {Vision: true, Reasoning: true, Tools: true},
 }
 
 var providerCapabilities = map[string]map[string]Capabilities{
@@ -491,24 +491,45 @@ var catalogLimitOverrides = map[string][2]int{
 }
 
 // deepaiModelLimits holds per-model limits published by DeepAI Code's own
-// GET /deepai_code/models listing (verified 2026-12-02). DeepAI caps almost
+// GET /deepai_code/models listing (verified 2026-12-15). DeepAI caps almost
 // every model on its lane at 320k context (far below the 1M family window of
 // DeepSeek V4.1 / Claude 5.5 / Gemini 4), with even tighter caps on a few ids.
 // Kept separate from catalogLimitOverrides so bare-model lookups without a
 // provider prefix never inherit DeepAI's lane cap.
 var deepaiModelLimits = map[string][2]int{
-	"claude-haiku-5-5":   {95000, 64000},
-	"glyph-cluster":      {256000, 131072},
-	"claude-fable-5-2":   {320000, 64000},
-	"claude-opus-5-5":    {320000, 64000},
-	"claude-sonnet-5-5":  {320000, 64000},
-	"gpt-6-astra":        {320000, 128000},
-	"gpt-6-luna":         {320000, 128000},
-	"gpt-6.1-sol":        {320000, 128000},
-	"gpt-6.1-terra":      {320000, 128000},
-	"qwen-3.8-flash":     {320000, 128000},
-	"minimax-m3":         {320000, 131000},
-	"deepseek-v4.1-flash": {320000, 131072},
+	"glm-5.3-flash":            {320000, 131072},
+	"deepseek-v4.1-flash":      {320000, 131072},
+	"qwen-4-35b-a3b":           {320000, 262144},
+	"minimax-m3.1-flash":       {320000, 131072},
+	"muse-ember":               {1048576, 131072},
+	"gpt-6-luna":               {320000, 128000},
+	"claude-haiku-5-5":         {95000, 64000},
+	"mimo-2.6-flash":           {320000, 131072},
+	"inkling-2-mini":           {320000, 131072},
+	"glyph-cluster":            {256000, 131072},
+	"deepai-cyber":             {320000, 131072},
+	"deepseek-v4.1-flash-1214": {320000, 131072},
+	"mimo-2.6-pro":             {320000, 131072},
+	"minimax-m3":               {320000, 131000},
+	"deepseek-v4.1-flash-fast": {320000, 131072},
+	"ergo-1.0":                 {320000, 131072},
+	"gpt-6.2-sol":              {320000, 128000},
+	"gemini-4-neon":            {320000, 131072},
+	"glm-5.3":                  {320000, 131072},
+	"kimi-k3":                  {320000, 131072},
+	"kimi-k3.1-pro":            {320000, 131072},
+	"minimax-m4":               {320000, 131072},
+	"step-5":                   {320000, 64000},
+	"glm-5.4":                  {320000, 128000},
+	"muse-spark-1.3":           {320000, 131072},
+	"gemini-4-hydrogen":        {320000, 131072},
+	"gemini-4-carbon":          {320000, 131072},
+	"claude-sonnet-5-5":        {320000, 64000},
+	"claude-opus-5-5":          {320000, 64000},
+	"muse-wonder":              {320000, 131072},
+	"qwen-3.8-max-prime":       {320000, 131072},
+	"claude-fable-5-2":         {320000, 64000},
+	"gpt-6.3-astra":            {320000, 128000},
 }
 
 const (

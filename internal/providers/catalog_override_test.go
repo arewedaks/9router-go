@@ -90,8 +90,9 @@ func TestDeepAIContextCaps(t *testing.T) {
 		{"deepai", "claude-haiku-5-5", 95000, 64000},
 		{"deepai", "glyph-cluster", 256000, 131072},
 		{"deepai", "claude-opus-5-5", 320000, 64000},
-		{"deepai", "gpt-6.1-sol", 320000, 128000},
-		{"deepai", "gemini-4-argon", 320000, 131072},
+		{"deepai", "gpt-6.2-sol", 320000, 128000},
+		{"deepai", "muse-ember", 1048576, 131072},
+		{"deepai", "gemini-4-neon", 320000, 131072},
 	}
 	for _, tc := range cases {
 		cw, mo := GetModelTokenLimitsFor(tc.provider, tc.model)

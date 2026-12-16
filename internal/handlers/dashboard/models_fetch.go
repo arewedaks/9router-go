@@ -89,7 +89,7 @@ var knownModelFetchers = map[string]modelFetcher{
 		url:        "https://api.deepai.org/deepai_code/models",
 		method:     http.MethodGet,
 		authHeader: "Api-Key",
-		headers:    map[string]string{"X-DeepAI-Code-Theos": "8"},
+		headers:    map[string]string{"X-DeepAI-Code-Theos": "10"},
 	},
 	"gemini": {
 		url:       "https://generativelanguage.googleapis.com/v1beta/models",
@@ -299,10 +299,10 @@ func (h *Handler) fetchUpstreamModels(providerID, data string, timeout time.Dura
 	}
 
 	// free-pi publishes its catalogue at GET /client-version, not an OpenAI-style
-// /models route, and the shapes do not overlap: the response is
-// {"min","latest","models":[{"id","name"}]}. Without this branch the generic
-// registry lookup reports "does not support models listing" and Import caches
-// nothing — see free_pi_catalog.go.
+	// /models route, and the shapes do not overlap: the response is
+	// {"min","latest","models":[{"id","name"}]}. Without this branch the generic
+	// registry lookup reports "does not support models listing" and Import caches
+	// nothing — see free_pi_catalog.go.
 	if canonical == providers.FreePiProviderID || providerID == providers.FreePiProviderID {
 		return h.fetchFreePiModels(data, timeout)
 	}
