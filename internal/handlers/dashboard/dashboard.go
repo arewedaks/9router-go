@@ -1255,6 +1255,10 @@ func (h *Handler) HandleImportModels(w http.ResponseWriter, r *http.Request) {
 		}
 
 		added := 0
+		present := make(map[string]bool, len(result.Models))
+		for _, m := range result.Models {
+			present[m.ID] = true
+		}
 		for _, m := range result.Models {
 			// Always re-upsert so an already-cached model picks up a display name
 			// or upstream limits it did not have before (the DB upsert never
@@ -1268,6 +1272,18 @@ func (h *Handler) HandleImportModels(w http.ResponseWriter, r *http.Request) {
 			// Clear any hidden marker under node prefix or aliases
 			for _, uid := range dedupeNonEmpty([]string{m.ID, strings.TrimPrefix(m.ID, key+"/")}) {
 				_ = h.repo.UnhideModel(h.providerKeyCandidates(canonical, raw), uid)
+			}
+		}
+
+		// DeepAI retires ids and rotates free models often; its live catalogue
+		// is the complete list, so an imported model that disappeared upstream
+		// must go too. Other providers may return only an entitled subset, so
+		// pruning stays scoped to the provider whose listing is authoritative.
+		if canonical == "deepai" {
+			for _, m := range existing {
+				if m.OwnedBy == "imported" && !present[m.ModelID] {
+					_ = h.repo.RemoveCachedModel(key, m.ModelID)
+				}
 			}
 		}
 		result.Warning = fmt.Sprintf("Imported %d new model(s) under cache key %q.", added, key)
