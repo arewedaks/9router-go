@@ -159,6 +159,21 @@ func GetCatalogLimits(provider, model string) (contextWindow int, maxOutput int)
 	if alias, ok := ProviderAliases[strings.ToLower(provider)]; ok {
 		provIDs = append(provIDs, alias)
 	}
+	// An openai-compatible node is stored under an opaque generated id, so the
+	// provider argument never matches a models.dev provider key. The model id
+	// as published already carries the prefix ("subq/subq-savant-1.4").
+	if raw := strings.ToLower(strings.TrimSpace(model)); strings.Contains(raw, "/") {
+		head := raw[:strings.Index(raw, "/")]
+		if head != "" {
+			provIDs = append(provIDs, head)
+			if canonical := ResolveAlias(head); canonical != "" {
+				provIDs = append(provIDs, strings.ToLower(canonical))
+			}
+			if alias, ok := ProviderAliases[head]; ok {
+				provIDs = append(provIDs, alias)
+			}
+		}
+	}
 
 	for _, pid := range provIDs {
 		if pid == "" {

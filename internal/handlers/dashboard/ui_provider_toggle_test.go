@@ -195,3 +195,44 @@ func TestProviderCardConnectionCountIsAccented(t *testing.T) {
 		t.Error("'no key needed' must not use the accented class")
 	}
 }
+
+// Toggling a single account must send its explicit checkbox state and update
+// both allProviders and lastProviderDetail immediately; otherwise switching
+// tabs or any re-render of the cached detail flips the switch back to its
+// stale pre-click value until a manual refresh.
+func TestToggleProviderSyncsCachedState(t *testing.T) {
+	ui := readEmbeddedUI(t)
+
+	if !strings.Contains(ui, `onchange="toggleProvider('${p.id}', this.checked);"`) {
+		t.Error("detail connection switch must pass this.checked explicitly")
+	}
+	if !strings.Contains(ui, `onchange="event.stopPropagation();toggleProvider('${p.id}', this.checked)"`) {
+		t.Error("provider card account switch must pass this.checked explicitly")
+	}
+
+	i := strings.Index(ui, "async function toggleProvider(id, active)")
+	if i < 0 {
+		t.Fatal("toggleProvider(id, active) not found")
+	}
+	fn := ui[i:]
+	fn = fn[:strings.Index(fn, "\n  }\n")]
+
+	for _, want := range []string{
+		"JSON.stringify({ active: active ? 1 : 0 })",
+		"lastProviderDetail.connections.find(c => c.id === id)",
+		"conn.isActive = newState",
+		"if (!res.ok)",
+		"loadProviders()",
+	} {
+		if !strings.Contains(fn, want) {
+			t.Errorf("toggleProvider missing %q", want)
+		}
+	}
+
+	if !strings.Contains(ui, `opts.cache = "no-store"`) {
+		t.Error("api() must bypass browser HTTP cache with no-store")
+	}
+	if !strings.Contains(ui, "seq !== loadProvidersSeq") {
+		t.Error("loadProviders() must ignore stale out-of-order responses")
+	}
+}

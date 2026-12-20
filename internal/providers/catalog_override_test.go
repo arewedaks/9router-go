@@ -114,3 +114,34 @@ func TestDeepAIContextCaps(t *testing.T) {
 		t.Errorf("bare deepseek-v4.1-flash window = %d, want 1000000", cw)
 	}
 }
+
+// An openai-compatible node is stored under an opaque generated id, so the
+// provider argument never matches a models.dev key (e.g. "subq"). GetCatalogLimits
+// must fall back to the prefix embedded in the published model id ("subq/subq-savant-1.4")
+// so the 4M context window from models.dev is advertised instead of 128k.
+func TestOpenAICompatibleNodeCatalogPrefixLookup(t *testing.T) {
+	clearCatalog()
+	catalogMu.Lock()
+	globalCatalog = &SyncedCatalog{
+		Providers: map[string]map[string]SyncedModelLimits{
+			"subq": {
+				"subq-savant-1.4": {ContextWindow: 4194304, MaxOutput: 4194304},
+			},
+		},
+	}
+	catalogMu.Unlock()
+	defer clearCatalog()
+
+	nodeID := "openai-compatible-chat-47d49d6d-cb02-45fc-9eaf-f5461c5f7735"
+	cw, mo := GetModelTokenLimitsFor(nodeID, "subq/subq-savant-1.4")
+	if cw != 4194304 || mo != 4194304 {
+		t.Errorf("GetModelTokenLimitsFor(nodeID, subq/subq-savant-1.4) = (%d, %d), want (4194304, 4194304)", cw, mo)
+	}
+
+	// Sibling subq-savant-latest absent from catalog falls back to the 4M family row.
+	clearCatalog()
+	cw, _ = GetModelTokenLimitsFor(nodeID, "subq/subq-savant-latest")
+	if cw != 4194304 {
+		t.Errorf("subq-savant-latest window = %d, want 4194304", cw)
+	}
+}

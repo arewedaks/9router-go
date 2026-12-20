@@ -652,6 +652,7 @@ var tokenFamilies = []tokenFamily{
 	// publish; without it the generic "deepseek" row below matched and
 	// advertised an eighth of the real window.
 	{[]string{"deepseek-v4.1-flash", "deepseek-v4-flash", "deepseek-4.1-flash"}, 1000000, 128000},
+	{[]string{"subq-savant"}, 4194304, 131072},
 	{[]string{"gemini-1.5", "gemini-2.0", "gemini-2.5", "gemini-3", "glm-5.3-flash"}, 1048576, 65536},
 	{[]string{"deepseek-flash-starter"}, 1048576, 32768},
 	{[]string{"ernie-5.5-flash-starter"}, 1024000, 65536},

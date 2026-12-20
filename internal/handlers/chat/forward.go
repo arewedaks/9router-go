@@ -253,12 +253,65 @@ func (h *ChatHandler) handleStreamResponse(ctx context.Context, w http.ResponseW
 	flusher := internalproxy.WriteSSEHeaders(hw)
 
 	if !translate {
+		var capturedUsage *translator.OpenAIUsage
+		var sseLineBuf bytes.Buffer
+		parseSSEUsageLine := func(line []byte) {
+			trimmed := bytes.TrimSpace(line)
+			if !bytes.HasPrefix(trimmed, []byte("data:")) {
+				return
+			}
+			payload := bytes.TrimSpace(trimmed[5:])
+			if len(payload) == 0 || bytes.Equal(payload, []byte("[DONE]")) || !bytes.Contains(payload, []byte(`"usage"`)) {
+				return
+			}
+			if u := translator.ParseResponseUsage(payload); u != nil && (u.PromptTokens > 0 || u.CompletionTokens > 0 || u.GetCachedTokens() > 0) {
+				if capturedUsage == nil {
+					capturedUsage = &translator.OpenAIUsage{}
+				}
+				if u.PromptTokens > 0 {
+					capturedUsage.PromptTokens = u.PromptTokens
+				}
+				if u.CompletionTokens > 0 {
+					capturedUsage.CompletionTokens = u.CompletionTokens
+				}
+				if cached := u.GetCachedTokens(); cached > 0 {
+					capturedUsage.CachedTokens = cached
+				}
+				if u.CacheCreationInputTokens > 0 {
+					capturedUsage.CacheCreationInputTokens = u.CacheCreationInputTokens
+				}
+				if u.CompletionTokensDetails != nil {
+					capturedUsage.CompletionTokensDetails = u.CompletionTokensDetails
+				}
+			}
+		}
 		err := internalproxy.SSECopy(hw, upstream, flusher, func(chunk []byte) {
 			if metrics.TTFT == 0 {
 				metrics.TTFT = time.Since(startTime).Milliseconds()
 			}
 			metrics.ResponseBuf.Write(chunk)
+			// Buffer partial SSE lines across 4KB TCP read boundaries so a usage
+			// frame split across two chunks is still parsed completely.
+			sseLineBuf.Write(chunk)
+			for {
+				b := sseLineBuf.Bytes()
+				idx := bytes.IndexByte(b, '\n')
+				if idx < 0 {
+					if sseLineBuf.Len() > 256<<10 {
+						sseLineBuf.Reset()
+					}
+					break
+				}
+				parseSSEUsageLine(b[:idx])
+				sseLineBuf.Next(idx + 1)
+			}
 		})
+		if sseLineBuf.Len() > 0 {
+			parseSSEUsageLine(sseLineBuf.Bytes())
+		}
+		if capturedUsage != nil {
+			translator.SetUsage(ctx, capturedUsage)
+		}
 		return err
 	}
 

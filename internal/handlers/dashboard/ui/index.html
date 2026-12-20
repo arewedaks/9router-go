@@ -5522,6 +5522,9 @@
 
   function api(url, opts = {}) {
     opts.headers = opts.headers || {};
+    // Always bypass browser HTTP cache for dashboard API calls so tab switches
+    // and reloads reflect recent mutations immediately.
+    if (!opts.cache) opts.cache = "no-store";
     // The httpOnly session cookie is what authenticates this request; it is set
     // by the password login and the browser attaches it automatically. JS cannot
     // read it, which is the point.
@@ -8412,7 +8415,7 @@
                 <span class="mkind conn-status ${statusInfo.cls}" id="conn-status-${p.id}" title="status: ${escapeHtml(connStatus || 'unknown')}">${escapeHtml(statusInfo.text)}</span>
                 <button class="btn btn-sm conn-test-btn" id="conn-test-${p.id}" onclick="testConnection('${p.id}');" title="Test this account against the upstream provider"><span class="msym" style="font-size:13px;vertical-align:-2px;">science</span><span class="btn-text"> Test</span></button>
                 <label class="switch" style="transform:scale(0.8);">
-                  <input type="checkbox" ${p.isActive === 1 ? 'checked' : ''} onchange="toggleProvider('${p.id}');">
+                  <input type="checkbox" ${p.isActive === 1 ? 'checked' : ''} onchange="toggleProvider('${p.id}', this.checked);">
                   <span class="slider"></span>
                 </label>
                 <button class="btn btn-sm btn-danger" onclick="deleteProvider('${p.id}')" title="Delete this account"><span class="msym" style="font-size:13px;vertical-align:-2px;">delete</span><span class="btn-text"> Delete</span></button>
@@ -12265,10 +12268,13 @@ if (input) input.placeholder = "http://127.0.0.1:20128/auth-callback?code=…&st
     filterProviders();
   }
 
+  let loadProvidersSeq = 0;
+
   async function loadProviders() {
+    const seq = ++loadProvidersSeq;
     try {
       const res = await api("/api/dashboard/providers");
-      if (!res.ok) return;
+      if (!res.ok || seq !== loadProvidersSeq) return;
       allProviders = await res.json();
 
       // Update count pills
@@ -12876,7 +12882,7 @@ if (input) input.placeholder = "http://127.0.0.1:20128/auth-callback?code=…&st
           <span class="em" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
           ${chip}
           <label class="switch" style="transform:scale(0.85);">
-            <input type="checkbox" ${p.isActive === 1 ? "checked" : ""} onchange="event.stopPropagation();toggleProvider('${p.id}')">
+            <input type="checkbox" ${p.isActive === 1 ? "checked" : ""} onchange="event.stopPropagation();toggleProvider('${p.id}', this.checked)">
             <span class="slider"></span>
           </label>
           <button class="btn btn-sm btn-danger" onclick="event.stopPropagation();deleteProvider('${p.id}')">×</button>
@@ -13102,19 +13108,70 @@ if (input) input.placeholder = "http://127.0.0.1:20128/auth-callback?code=…&st
   // checked state authoritative.
   async function toggleProviderAll(prov, active) {
     try {
-      await api(`/api/dashboard/providers/${encodeURIComponent(prov)}/toggle-all`, {
+      const target = active ? 1 : 0;
+      const res = await api(`/api/dashboard/providers/${encodeURIComponent(prov)}/toggle-all`, {
         method: "POST",
         body: JSON.stringify({ active: active ? 1 : 0 }),
       });
+      if (!res.ok) throw new Error(`Toggle failed (${res.status})`);
+      if (lastProviderDetail && lastProviderDetail.provider === prov && Array.isArray(lastProviderDetail.connections)) {
+        lastProviderDetail.connections.forEach(c => { c.isActive = target; });
+      }
       loadProviders();
     } catch(e) { toast(e.message, true); loadProviders(); }
   }
 
-  async function toggleProvider(id) {
+  async function toggleProvider(id, active) {
+    const hasExplicit = typeof active === "boolean" || active === 0 || active === 1;
     try {
-      await api(`/api/dashboard/providers/${id}/toggle`, { method: "POST" });
+      const opts = { method: "POST" };
+      if (hasExplicit) {
+        opts.body = JSON.stringify({ active: active ? 1 : 0 });
+      }
+      const res = await api(`/api/dashboard/providers/${encodeURIComponent(id)}/toggle`, opts);
+      if (!res.ok) throw new Error(`Toggle failed (${res.status})`);
+      const data = await res.json().catch(() => ({}));
+      const newState = typeof data.isActive === "number"
+        ? data.isActive
+        : (hasExplicit ? (active ? 1 : 0) : undefined);
+
+      // Keep the cached provider detail in sync so switching sub-tabs or any
+      // subsequent re-render of lastProviderDetail never flips the toggle back
+      // to its stale pre-click value.
+      if (typeof newState === "number") {
+        if (Array.isArray(allProviders)) {
+          const item = allProviders.find(x => x.id === id);
+          if (item) item.isActive = newState;
+        }
+        if (lastProviderDetail && Array.isArray(lastProviderDetail.connections)) {
+          const conn = lastProviderDetail.connections.find(c => c.id === id);
+          if (conn) {
+            conn.isActive = newState;
+            const row = document.getElementById(`conn-row-${id}`);
+            if (row) {
+              const dot = row.querySelector(".acct-dot");
+              if (dot) dot.className = `acct-dot ${acctDotClass(conn)}`;
+              const chip = document.getElementById(`conn-status-${id}`);
+              if (chip) {
+                const st = effectiveStatusOf(conn);
+                const info = connStatusInfo(conn, st, conn.modelLocks || []);
+                chip.className = `mkind conn-status ${info.cls}`;
+                chip.textContent = info.text;
+              }
+              const cb = row.querySelector('label.switch input[type="checkbox"]');
+              if (cb) cb.checked = newState === 1;
+            }
+          }
+        }
+      }
       loadProviders();
-    } catch(e) { toast(e.message, true); }
+    } catch(e) {
+      toast(e.message, true);
+      if (lastProviderDetail && currentProviderId) {
+        openProviderDetail(currentProviderId, true);
+      }
+      loadProviders();
+    }
   }
 
   // ---- Connection test (per-account) -----------------------------------
