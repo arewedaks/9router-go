@@ -145,3 +145,33 @@ func TestOpenAICompatibleNodeCatalogPrefixLookup(t *testing.T) {
 		t.Errorf("subq-savant-latest window = %d, want 4194304", cw)
 	}
 }
+
+// Qwen4 models served through openai-compatible nodes (inferway, unrestricted-sh)
+// have a 1M context window (1048576). Without a qwen4 family row before the
+// generic "qwen" row, they advertised 131072/8192.
+func TestQwen4FamilyContextWindow(t *testing.T) {
+	clearCatalog()
+
+	cases := []struct {
+		provider string
+		model    string
+		wantCW   int
+		wantMO   int
+	}{
+		{"openai-compatible-chat-inferway", "inferway/qwen/qwen4-35b-a3b-uncensored", 1048576, 65536},
+		{"openai-compatible-chat-unrestricted", "unrestricted-sh/qwen4-35b-a3b-uncensored", 1048576, 65536},
+		{"", "qwen4-max", 1000000, 131072},
+	}
+	for _, tc := range cases {
+		cw, mo := GetModelTokenLimitsFor(tc.provider, tc.model)
+		if cw != tc.wantCW || mo != tc.wantMO {
+			t.Errorf("GetModelTokenLimitsFor(%q, %q) = (%d, %d), want (%d, %d)",
+				tc.provider, tc.model, cw, mo, tc.wantCW, tc.wantMO)
+		}
+	}
+
+	// Older Qwen models keep the generic 131072/8192 fallback.
+	if cw, mo := GetModelTokenLimitsFor("", "qwen-2.5-72b"); cw != 131072 || mo != 8192 {
+		t.Errorf("qwen-2.5-72b = (%d, %d), want (131072, 8192)", cw, mo)
+	}
+}

@@ -653,6 +653,12 @@ var tokenFamilies = []tokenFamily{
 	// advertised an eighth of the real window.
 	{[]string{"deepseek-v4.1-flash", "deepseek-v4-flash", "deepseek-4.1-flash"}, 1000000, 128000},
 	{[]string{"subq-savant"}, 4194304, 131072},
+	// Qwen4 models serve a 1M context window (1048576 for 35b-a3b, 1000000 for
+	// max). Must sit before the generic "qwen" row (131072/8192) or custom
+	// openai-compatible nodes without cached limits advertise an eighth of the
+	// real window.
+	{[]string{"qwen4-35b-a3b", "qwen-4-35b-a3b"}, 1048576, 65536},
+	{[]string{"qwen4", "qwen-4"}, 1000000, 131072},
 	{[]string{"gemini-1.5", "gemini-2.0", "gemini-2.5", "gemini-3", "glm-5.3-flash"}, 1048576, 65536},
 	{[]string{"deepseek-flash-starter"}, 1048576, 32768},
 	{[]string{"ernie-5.5-flash-starter"}, 1024000, 65536},
