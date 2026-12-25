@@ -49,16 +49,16 @@ const (
 	// "below the required minimum (0.6.19)". A stale value bricks every request
 	// until it is raised, which is why sign-in overwrites it from the live
 	// response and why FreePiClientVersion only has to be a sane floor, not the
-	// newest number.
-	FreePiClientVersion = "0.6.19"
+	// newest number. Raised to the server's own minimum again (min 0.6.28 as of
+	// 2026-12-20) so a failed /client-version lookup still clears the floor.
+	FreePiClientVersion = "0.6.28"
 
-	// FreePiDefaultModel is the id free-pi-cli's own provider config defaults to
-	// (MODEL_ID in src/provider.ts). The upstream commit used
-	// "deepseek/deepseek-v4-flash"; free-pi serves bare ids with no vendor prefix,
-	// so that value answered model_not_found. The id below is what /client-version
-	// actually publishes (2026-11-11), and it is seeded into the static catalog only
-	// so a freshly added connection is routable before the catalogue import runs.
-	FreePiDefaultModel = "deepseek-v4-flash"
+	// FreePiDefaultModel is what the server publishes as `default_model`
+	// (2026-12-20 capture: "particle"). The previous value "deepseek-v4-flash"
+	// was retired upstream, and a fresh connection seeded with it answered
+	// model_not_found. The id below is seeded into the static catalog only so a
+	// freshly added connection is routable before the catalogue import runs.
+	FreePiDefaultModel = "particle"
 
 	// FreePiSessionCap is how many concurrent sessions one account tolerates
 	// (hungkevin/free-pi-cli-proxy server.mjs:958, and the 409 message text). We
